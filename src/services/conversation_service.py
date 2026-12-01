@@ -13,6 +13,7 @@ from src.storage.conversations_table import (
     update_conversation_mode,
     update_conversation_exam_context,
     update_conversation_activity,
+    update_conversation_title,
     get_latest_conversation_for_user 
 )
 from src.storage.messages_table import save_message
@@ -37,6 +38,12 @@ class ConversationService:
         if not val or (isinstance(val, str) and val.strip() == ""):
             return "/"
         return val
+
+    @staticmethod
+    def _is_system_message(message: str | None) -> bool:
+        if not message or not isinstance(message, str):
+            return False
+        return message.strip().upper().startswith("[SISTEMA:")
 
     @staticmethod
     def _floats_to_decimals(obj: Any) -> Any:
@@ -64,12 +71,15 @@ class ConversationService:
         mode: str,
         exam_context: str | None,
         arena_id: str | None = None,
-        intent: str = "chat"
+        intent: str = "chat",
+        is_hidden: bool = False
     ) -> Tuple[str, str]:
         """
         Checks if a conversation exists. 
         Enforces Sticky Exam Context (Ratchet Logic) so the AI never downgrades to 'general'.
         Manages CurrentActivity state so the router knows if the user is in a Quiz/Flashcard panel.
+        Prevents hidden/system messages from being saved as the conversation title and sets an
+        interim title from the first real user message until the AI title swaps it in.
         Returns a tuple of (actual_conversation_id, final_locked_exam_context).
         """
         page = cls.normalize_page(page)
@@ -77,6 +87,7 @@ class ConversationService:
 
         actual_conversation_id = conversation_id
         should_create_new = True
+        is_hidden_or_system = is_hidden or cls._is_system_message(message)
         
         # Safely evaluate the incoming context to prevent casting None to "NONE"
         if exam_context and str(exam_context).strip().lower() not in ["", "none", "unknown"]:
@@ -86,6 +97,8 @@ class ConversationService:
 
         persisted_exam_context = None
         persisted_activity = "chat"
+        persisted_title = None
+        persisted_title_generated = False
 
         if conversation_id and user_id:
             exists_timestamp = _find_conversation_timestamp(user_id, conversation_id)
@@ -99,6 +112,8 @@ class ConversationService:
                     
                     persisted_mode = existing_meta.get("AiMode")
                     persisted_activity = existing_meta.get("CurrentActivity", "chat")
+                    persisted_title = existing_meta.get("Title", "")
+                    persisted_title_generated = bool(existing_meta.get("TitleGenerated", False))
                     
                     if persisted_mode and mode != persisted_mode:
                         update_conversation_mode(user_id, conversation_id, mode)
@@ -133,17 +148,20 @@ class ConversationService:
 
         try:
             if should_create_new:
+                # Never store hidden/system context as the conversation title
+                initial_title = "" if is_hidden_or_system else (message or "[Sin texto]")[:40]
                 conversation_data = save_conversation(
                     user_id=user_id, 
                     name=name or "", 
                     email=sanitized_email,
-                    title=(message or "[Sin texto]")[:40], 
+                    title=initial_title, 
                     page=page,
                     conversation_id=actual_conversation_id,
                     arena_id=arena_id,
                     ai_mode=mode,
                     exam_context=final_exam_context,
-                    current_activity=final_activity
+                    current_activity=final_activity,
+                    title_generated=False
                 )
                 actual_conversation_id = conversation_data["ConversationId"]
             else:
@@ -152,6 +170,21 @@ class ConversationService:
                 
                 if final_activity != persisted_activity:
                     update_conversation_activity(user_id, actual_conversation_id, final_activity)
+
+                # If the conversation started with a hidden/system message, set the interim title
+                # on the first real user message while keeping TitleGenerated=False for the AI swap
+                needs_interim_title = (
+                    not persisted_title
+                    or cls._is_system_message(persisted_title)
+                )
+                if not is_hidden_or_system and not persisted_title_generated and needs_interim_title:
+                    interim_title = (message or "[Sin texto]")[:40]
+                    update_conversation_title(
+                        user_id,
+                        actual_conversation_id,
+                        interim_title,
+                        title_generated=False
+                    )
             
             if user_id and actual_conversation_id:
                 update_conversation_last_active(user_id, actual_conversation_id)

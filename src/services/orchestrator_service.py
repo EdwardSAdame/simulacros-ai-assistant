@@ -92,7 +92,8 @@ class OrchestratorService:
             mode=mode,
             exam_context=resolved_exam_context,
             arena_id=arena_id,
-            intent=intent
+            intent=intent,
+            is_hidden=is_hidden
         )
 
         # 3. Save User Input (Save all attachments to DB so the frontend history parser can read them)

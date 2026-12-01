@@ -34,6 +34,12 @@ class ModelConfig:
     realtime_model: str
     realtime_voice: str
 
+    # 6. TITLE GENERATION MODE (Independent)
+    title_model: str
+    title_temperature: Optional[float]
+    title_top_p: Optional[float]
+    title_reasoning_effort: Optional[str]
+
 def _parse_float_or_none(value: str | None, default: float) -> Optional[float]:
     if value is None: return default
     if str(value).strip().lower() == "none": return None
@@ -41,15 +47,15 @@ def _parse_float_or_none(value: str | None, default: float) -> Optional[float]:
     except ValueError: return default
 
 def _parse_effort(value: str | None) -> Optional[str]:
-    """Validates reasoning effort values (low, medium, high)."""
-    if value and value.lower() in ["low", "medium", "high"]:
-        return value.lower()
+    """Validates reasoning effort values (minimal, low, medium, high, xhigh, max)."""
+    if value and value.strip().lower() in ["minimal", "low", "medium", "high", "xhigh", "max"]:
+        return value.strip().lower()
     return None
 
 def get_model_config(mode: str = "omega") -> ModelConfig:
     """
     Universal Config Loader.
-    Loads params for Active Mode (Alpha/Omega), Router, Image Generation, and Audio.
+    Loads params for Active Mode (Alpha/Omega), Router, Image Generation, Audio, and Title Generation.
     """
     mode_key = mode.lower() if mode else "omega"
     
@@ -105,6 +111,12 @@ def get_model_config(mode: str = "omega") -> ModelConfig:
     realtime_model = os.getenv(f"OPENAI_REALTIME_SPEECH_MODEL_{suffix}", fallback_realtime_model)
     realtime_voice = os.getenv(f"OPENAI_REALTIME_SPEECH_VOICE_{suffix}", fallback_realtime_voice)
 
+    # --- LOAD TITLE GENERATION (Independent) ---
+    title_model = os.getenv("OPENAI_MODEL_TITLE", "gpt-4o-mini")
+    title_temp = _parse_float_or_none(os.getenv("OPENAI_TEMP_TITLE"), 0.2)
+    title_top_p = _parse_float_or_none(os.getenv("OPENAI_TOP_P_TITLE"), 1.0)
+    title_effort = _parse_effort(os.getenv("OPENAI_REASONING_EFFORT_TITLE"))
+
     return ModelConfig(
         model=model,
         temperature=temperature,
@@ -122,5 +134,10 @@ def get_model_config(mode: str = "omega") -> ModelConfig:
         
         audio_transcription_model=audio_transcription_model,
         realtime_model=realtime_model,
-        realtime_voice=realtime_voice
+        realtime_voice=realtime_voice,
+
+        title_model=title_model,
+        title_temperature=title_temp,
+        title_top_p=title_top_p,
+        title_reasoning_effort=title_effort
     )

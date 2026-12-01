@@ -11,11 +11,15 @@ from src.streaming.stream_manager import StreamManager
 from src.services.semantic_router import semantic_router
 from src.services.token_usage_service import TokenUsageService
 from src.services.context_resolution import determine_exam_context
-from src.storage.conversations_table import get_conversation_metadata
+from src.storage.conversations_table import (
+    get_conversation_metadata,
+    update_conversation_title
+)
 from src.services.history_service import build_history_list 
 from src.services.audio_usage_service import AudioUsageService
 from src.config.model_config import get_model_config
 from src.services.quota_service import quota_service
+from src.services.title_service import title_service
 
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
@@ -341,6 +345,68 @@ def lambda_handler(event, context):
                         except Exception: pass
                     except Exception as e:
                         log_event("ws_send_failed_exception", {"user_id": user_id, "connection_id": conn_id}, level="error", error=e)
+
+            # Dynamic AI Title Generation (runs after ai_reply is sent for zero added latency)
+            if not is_hidden and user_id and conversation_id:
+                try:
+                    conv_meta = get_conversation_metadata(user_id, conversation_id)
+                    if conv_meta:
+                        title_generated_attr = conv_meta.get("TitleGenerated")
+                        current_title = (conv_meta.get("Title") or "").strip()
+
+                        should_generate_title = (
+                            title_generated_attr is False
+                            or not current_title
+                            or current_title.upper().startswith("[SISTEMA:")
+                        )
+
+                        if should_generate_title:
+                            generated_title = title_service.generate_title(
+                                user_message=message,
+                                assistant_reply=ai_reply,
+                                user_id=user_id,
+                                conversation_id=conversation_id
+                            )
+
+                            if generated_title:
+                                update_conversation_title(
+                                    user_id=user_id,
+                                    conversation_id=conversation_id,
+                                    new_title=generated_title,
+                                    title_generated=True
+                                )
+
+                                if connection_ids:
+                                    title_payload = json.dumps({
+                                        "action": "conversation_title_updated",
+                                        "conversation_id": conversation_id,
+                                        "title": generated_title
+                                    }, default=str)
+
+                                    for conn_id in connection_ids:
+                                        try:
+                                            api_gateway_client.post_to_connection(
+                                                ConnectionId=conn_id,
+                                                Data=title_payload
+                                            )
+                                        except api_gateway_client.exceptions.GoneException:
+                                            try:
+                                                ws_connections_table.remove_connection_by_id(conn_id)
+                                            except Exception:
+                                                pass
+                                        except Exception as ws_title_err:
+                                            logger.warning(f"Failed to push title update to {conn_id}: {ws_title_err}")
+
+                                log_event("conversation_title_updated", {
+                                    "user_id": user_id,
+                                    "conversation_id": conversation_id,
+                                    "title": generated_title
+                                })
+                except Exception as title_err:
+                    log_event("conversation_title_generation_failed", {
+                        "user_id": user_id,
+                        "conversation_id": conversation_id
+                    }, level="warning", error=title_err)
 
             log_event("ai_worker_response_sent", {
                 "user_id": user_id, 

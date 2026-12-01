@@ -59,7 +59,8 @@ def save_conversation(
     ai_mode: str = "omega",                # Persist the selected mode
     channel: str = "text",                 # Distinguish text vs voice chats
     exam_context: str = "GENERAL",         # Persist the locked exam intent
-    current_activity: str = "chat"         # NEW: Persist the current visual activity
+    current_activity: str = "chat",        # Persist the current visual activity
+    title_generated: bool = False          # Track whether an AI or manual title has been finalized
 ) -> Dict[str, Any]:
     """
     Creates a new conversation record in DynamoDB.
@@ -84,6 +85,7 @@ def save_conversation(
         "Name": safe_name,
         "Email": email,
         "Title": title,
+        "TitleGenerated": title_generated,
         "Page": page,
         "IsPinned": False, # Default to false
         "ArenaId": arena_id,
@@ -108,6 +110,7 @@ def save_conversation(
         "ConversationId": conversation_id,
         "Timestamp": timestamp,
         "Title": title,
+        "TitleGenerated": title_generated,
         "ArenaId": arena_id,
         "AiMode": ai_mode,
         "Channel": channel,
@@ -153,8 +156,8 @@ def get_conversations_for_user(
         '#n': 'Name'
     }
     
-    # Added CurrentActivity to the projection expression
-    projection_expression = "ConversationId, Title, #ts, IsPinned, #n, Page, ArenaId, LastUpdated, AiMode, Channel, ExamContext, CurrentActivity"
+    # Added TitleGenerated to the projection expression
+    projection_expression = "ConversationId, Title, TitleGenerated, #ts, IsPinned, #n, Page, ArenaId, LastUpdated, AiMode, Channel, ExamContext, CurrentActivity"
 
     try:
         response = table.query(
@@ -193,15 +196,29 @@ def get_latest_conversation_for_user(user_id: str) -> Optional[Dict[str, Any]]:
 
 # --- MANAGEMENT FUNCTIONS ---
 
-def update_conversation_title(user_id: str, conversation_id: str, new_title: str):
+def update_conversation_title(
+    user_id: str,
+    conversation_id: str,
+    new_title: str,
+    title_generated: bool = True
+):
+    """
+    Updates the conversation Title and TitleGenerated flag.
+    Defaults to title_generated=True so both AI title updates and manual user renames
+    lock the title from being overwritten later. Pass title_generated=False when setting
+    an interim title from the first real user message.
+    """
     timestamp = _find_conversation_timestamp(user_id, conversation_id)
     if not timestamp:
         raise ValueError("Conversation not found")
 
     table.update_item(
         Key={'UserId': user_id, 'Timestamp': timestamp},
-        UpdateExpression="set Title = :t",
-        ExpressionAttributeValues={':t': new_title}
+        UpdateExpression="set Title = :t, TitleGenerated = :tg",
+        ExpressionAttributeValues={
+            ':t': new_title,
+            ':tg': title_generated
+        }
     )
     return True
 
@@ -229,7 +246,7 @@ def update_conversation_pin(user_id: str, conversation_id: str, is_pinned: bool)
 
 def get_conversation_metadata(user_id: str, conversation_id: str) -> Optional[Dict[str, Any]]:
     """
-    Fetches basic metadata (Title, ArenaId, AiMode, Channel, ExamContext, CurrentActivity) for a conversation.
+    Fetches basic metadata (Title, TitleGenerated, ArenaId, AiMode, Channel, ExamContext, CurrentActivity) for a conversation.
     """
     timestamp = _find_conversation_timestamp(user_id, conversation_id)
     if not timestamp:
@@ -238,7 +255,7 @@ def get_conversation_metadata(user_id: str, conversation_id: str) -> Optional[Di
     try:
         response = table.get_item(
             Key={'UserId': user_id, 'Timestamp': timestamp},
-            ProjectionExpression="ConversationId, Title, ArenaId, AiMode, Channel, ExamContext, CurrentActivity"
+            ProjectionExpression="ConversationId, Title, TitleGenerated, ArenaId, AiMode, Channel, ExamContext, CurrentActivity"
         )
         return response.get('Item')
     except Exception as e:
