@@ -33,15 +33,15 @@ class CreativeImageService:
         email: str | None,
         mode: str,
         stream_manager: Any,
-        conversation_id: str | None = None  # 🟢 FIX: Renamed from session_id to properly catch the UUID
-    ) -> Tuple[str, List[str], Dict[str, Any]]: 
+        conversation_id: str | None = None
+    ) -> Tuple[str, List[Dict[str, str]], Dict[str, Any]]: 
         
         logger.info(f"Starting creative image stream for user {user_id}")
         
         final_text = ""
-        final_image_urls = []
+        final_images: List[Dict[str, str]] = []
         final_usage = {} 
-        last_uploaded_url = None  # 🟢 NEW: Safety net to catch the final URL
+        last_uploaded_url = None
 
         try:
             # 1. Build Runtime Signals
@@ -88,7 +88,7 @@ class CreativeImageService:
                             "image/png", 
                             folder="chat_assets"
                         )
-                        last_uploaded_url = s3_url  # 🟢 TRACK IT: Save the latest upload
+                        last_uploaded_url = s3_url
                         
                         if stream_manager:
                             stream_manager.send_partial_image(
@@ -100,7 +100,7 @@ class CreativeImageService:
                     
                 elif evt_type == "final_image":
                     b64_data = event.get("b64_data", "")
-                    revised_prompt = event.get("revised_prompt", "")
+                    revised_prompt = (event.get("revised_prompt") or "").strip()
                     
                     try:
                         image_bytes = base64.b64decode(b64_data)
@@ -109,8 +109,11 @@ class CreativeImageService:
                             "image/png", 
                             folder="chat_assets"
                         )
-                        final_image_urls.append(final_s3_url)
-                        last_uploaded_url = final_s3_url  # 🟢 TRACK IT: Save the latest upload
+                        final_images.append({
+                            "url": final_s3_url,
+                            "description": revised_prompt
+                        })
+                        last_uploaded_url = final_s3_url
                         
                         if stream_manager:
                             stream_manager.send_final_image(
@@ -136,41 +139,43 @@ class CreativeImageService:
                         stream_manager.send_error(error_msg)
                     return "**Error**: We could not generate the image.", [], {}
 
-            # 🟢 NEW: If the parser missed the final event, use our safety net!
-            if not final_image_urls and last_uploaded_url:
-                final_image_urls.append(last_uploaded_url)
+            # Safety net if the parser missed the final event
+            if not final_images and last_uploaded_url:
+                final_images.append({
+                    "url": last_uploaded_url,
+                    "description": ""
+                })
 
             # Clean safety net fallback
-            if not final_text.strip() and final_image_urls:
+            if not final_text.strip() and final_images:
                 final_text = ""
 
-            # 🟢 NEW: Log the deterministic Image Token Cost if images were generated
-            if final_image_urls and user_id:
+            # Log deterministic Image Token Cost if images were generated
+            if final_images and user_id:
                 try:
                     cfg = get_model_config(mode)
                     size = get_image_generation_size()
                     partials = get_image_generation_partials()
                     
-                    # Generate a fallback session ID if none was passed
                     active_session = conversation_id if conversation_id else f"chat_{user_id[-6:]}"
                     
                     image_tracker = ImageUsageService()
                     image_tracker.log_image_usage(
                         user_id=user_id,
-                        conversation_id=active_session,  # 🟢 FIX: Uses the newly renamed parameter
+                        conversation_id=active_session,
                         source="chat",
                         tier=mode,
                         engine=cfg.image_model,
                         size=size,
                         quality=cfg.image_quality,
                         partials=partials,
-                        image_count=len(final_image_urls),
-                        image_url=final_image_urls[-1] if final_image_urls else None  # 🟢 FIX: Extract single string
+                        image_count=len(final_images),
+                        image_url=final_images[-1]["url"] if final_images else None
                     )
                 except Exception as tracker_err:
                     logger.error(f"Failed to log image usage tokens to DynamoDB: {tracker_err}")
 
-            return final_text, final_image_urls, final_usage
+            return final_text, final_images, final_usage
             
         except Exception as e:
             logger.error(f"Failed to execute creative image service: {e}")

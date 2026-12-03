@@ -166,6 +166,8 @@ class ChatService:
             except Exception as e:
                 logger.error(f"Failed to fetch active container: {e}")
 
+        plot_description = ""
+
         # 4. Call AI (Parallel Execution for Visuals)
         try:
             if requires_visuals:
@@ -185,6 +187,7 @@ class ChatService:
                 is_valid_plot = blueprint.chart_type and "none" not in blueprint.chart_type.lower()
 
                 if is_valid_plot:
+                    plot_description = (getattr(blueprint, "analytical_concept", "") or "").strip()
                     text_prompt = system_prompt + (
                         f"\n\n[SYSTEM NOTE: A visual plot is simultaneously being generated with the following blueprint:\n"
                         f"Concept: {blueprint.analytical_concept}\n"
@@ -287,7 +290,15 @@ class ChatService:
         meta_payload = {}  
         if generated_assets and requires_visuals:
             meta_payload["type"] = "rich_chat"
-            meta_payload["assets"] = [{"type": "image", "url": url, "alt": "Generated Visualization"} for url in generated_assets]
+            meta_payload["assets"] = [
+                {
+                    "type": "image",
+                    "url": url,
+                    "alt": "Generated Visualization",
+                    "description": plot_description
+                }
+                for url in generated_assets
+            ]
         
         if sources_data:
             meta_payload["sources"] = sources_data

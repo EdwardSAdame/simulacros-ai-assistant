@@ -174,7 +174,7 @@ class OrchestratorService:
                 )
 
             elif intent == "creative_image":
-                final_reply_text, final_images_urls, token_usage = CreativeImageService.generate_image(
+                final_reply_text, final_images, token_usage = CreativeImageService.generate_image(
                     conversation_input=conversation_input, 
                     user_id=user_id, 
                     page=page, 
@@ -206,7 +206,15 @@ class OrchestratorService:
 
                 meta_payload = {
                     "type": "rich_chat",
-                    "assets": [{"type": "image", "url": url, "alt": "Generated Visualization"} for url in final_images_urls],
+                    "assets": [
+                        {
+                            "type": "image",
+                            "url": item["url"] if isinstance(item, dict) else item,
+                            "alt": "Generated Image",
+                            "description": item.get("description", "") if isinstance(item, dict) else ""
+                        }
+                        for item in final_images
+                    ],
                     "token_usage": token_usage 
                 }
                 
