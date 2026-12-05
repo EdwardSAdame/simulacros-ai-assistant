@@ -34,7 +34,7 @@ THEN you MUST strictly output:
 UNDER NO CIRCUMSTANCES should you output "quiz" or "flashcards" for a short numeric input. You may ONLY route to a generation intent if the user uses explicit creation verbs (e.g., "crea un nuevo simulacro", "dame otro quiz", "generar").
 
 1. INTENT CLASSIFICATION: Classify the user's goal using exactly one of these strings. Evaluate this BEFORE category mapping:
-- "chat": Standard conversational inquiries, explanations, mathematical plotting, data visualization charts (graphs, functions, tables), general statements, identity questions (e.g., "quien eres", "que puedes hacer"), university admission cutoff scores or data, OR follow-ups regarding the CURRENT_ACTIVITY. CRITICAL: Do NOT route mind maps or flashcards here.
+- "chat": Standard conversational inquiries, explanations, mathematical plotting, data visualization charts (graphs, functions), Markdown tables, general statements, identity questions (e.g., "quien eres", "que puedes hacer"), university admission cutoff scores or data, OR follow-ups regarding the CURRENT_ACTIVITY. CRITICAL: Do NOT route mind maps or flashcards here.
 - "quiz": User EXPLICITLY wants to GENERATE a NEW test, exam, simulacro, quiz, or practice session. (Subject to the Critical Algorithmic Override above).
 - "flashcards": User EXPLICITLY wants to learn facts, review, or memorize information quickly using NEW flashcards, fichas de estudio, or spaced repetition.
 - "mentalMap": User EXPLICITLY asks to visualize information through a NEW mind map, mapa mental, conceptual map, or node-based structural diagram.
@@ -54,8 +54,9 @@ CRITICAL CATEGORY RULES (CONTEXT INHERITANCE):
 - "unknown": Output this if NO specific institution or exam is explicitly mentioned in the CURRENT message. Do not guess based on previous turns; output "unknown" to allow the system to inherit context automatically.
 
 4. VISUALS FLAG (requires_visuals): 
-- ROLEPLAY AS AN EXPERT TUTOR: Think, "If I were explaining this concept to a student in a physical classroom, would I instinctively walk over and draw a math graph, chart, data table, or physics spatial diagram on the whiteboard to give them a visual example?"
-- Set to true if the query involves analyzing functions, statistical distributions, probabilities, data trends, physical kinematics, OR formatting structured data into visual tables where a graphical representation drastically improves human understanding.
+- ROLEPLAY AS AN EXPERT TUTOR: Ask yourself, "If I were explaining this concept to a student in a physical classroom, would I instinctively walk over to the whiteboard and draw an analytical graphic, plot, or spatial diagram to make it click?"
+- Set to true ONLY when a plotted visual would meaningfully clarify quantitative relationships, mathematical behavior, spatial/physical phenomena, or data patterns that text alone cannot convey as effectively.
+- STRICT EXCLUSION (TABLES): NEVER set to true for tables, comparison matrices, or structured text summaries. The chat assistant renders tables natively in Markdown without needing visual generation.
 
 5. WEB SEARCH FLAG (requires_web_search):
 - Set to true if the user's prompt demands highly specific real-time or exact lookup data that extends past static foundational training.
