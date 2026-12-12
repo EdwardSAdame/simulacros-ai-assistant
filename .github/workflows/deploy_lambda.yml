@@ -43,7 +43,7 @@ jobs:
           cp src/lambda_ws_disconnect_handler.py package/
           cp src/lambda_get_conversations_handler.py package/
           cp src/lambda_get_messages_handler.py package/
-          
+
           # WsAudio handlers
           cp src/lambda_audio_connect_handler.py package/
           cp src/lambda_audio_disconnect_handler.py package/
@@ -54,8 +54,8 @@ jobs:
 
           # ManageConversationsHandler
           cp src/lambda_manage_conversations_handler.py package/
-          
-          # ArenasHandler 
+
+          # ArenasHandler
           cp src/lambda_arenas_handler.py package/
 
           # Save Voice Messages Handler
@@ -67,8 +67,11 @@ jobs:
           # Exam Results Handler
           cp src/lambda_exam_results_handler.py package/
 
-          # Get User Progress Handler (NEW)
+          # Get User Progress Handler
           cp src/lambda_get_user_progress_handler.py package/
+
+          # Insights Worker Handler (NEW)
+          cp src/lambda_insights_worker_handler.py package/
 
           # Zip the contents of the package directory
           cd package
@@ -150,7 +153,7 @@ jobs:
             --function-name ${{ vars.LAMBDA_AUDIO_DISCONNECT_HANDLER_NAME }} \
             --zip-file fileb://deployment.zip \
             --region ${{ vars.AWS_REGION }}
-      
+
       - name: Deploy WsAudioTokenHandler
         run: |
           aws lambda update-function-code \
@@ -204,6 +207,13 @@ jobs:
         run: |
           aws lambda update-function-code \
             --function-name ${{ vars.LAMBDA_GET_USER_PROGRESS_HANDLER_NAME }} \
+            --zip-file fileb://deployment.zip \
+            --region ${{ vars.AWS_REGION }}
+
+      - name: Deploy InsightsWorkerHandler
+        run: |
+          aws lambda update-function-code \
+            --function-name ${{ vars.LAMBDA_INSIGHTS_WORKER_HANDLER_NAME }} \
             --zip-file fileb://deployment.zip \
             --region ${{ vars.AWS_REGION }}
 

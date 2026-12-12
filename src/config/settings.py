@@ -11,6 +11,7 @@ load_dotenv()
 
 logger = logging.getLogger(__name__)
 
+
 class Settings:
     """
     Central configuration class that reads from environment variables.
@@ -33,33 +34,37 @@ class Settings:
         self.CONVERSATIONS_TABLE_NAME: str = os.getenv("CONVERSATIONS_TABLE_NAME", "Conversations")
         self.FEEDBACK_TABLE_NAME: str = os.getenv("FEEDBACK_TABLE_NAME", "Feedback")
         self.WS_AUDIO_TABLE_NAME: str = os.getenv("WS_AUDIO_TABLE_NAME", "WsAudio")
-        
+
         # Add mapping for the Audio Usage FinOps Table
         self.AUDIO_USAGE_TABLE_NAME: str = os.getenv("AUDIO_USAGE_TABLE_NAME", "AudioUsage")
+
+        # Conversation Insights Analytics Pipeline
+        self.INSIGHTS_TABLE_NAME: str = os.getenv("INSIGHTS_TABLE_NAME", "ConversationInsights")
+        self.INSIGHTS_QUEUE_URL: str = os.getenv("INSIGHTS_QUEUE_URL", "")
 
         # ---------------------------------------------------------
         # AWS S3 Configuration (Dynamic AI Assets - Active)
         # ---------------------------------------------------------
         self.AI_ASSETS_BUCKET: str = os.getenv("AI_ASSETS_BUCKET", "invicto-ai-assets")
-        self.AI_ASSETS_CDN: str = os.getenv("AI_ASSETS_CDN", "") 
+        self.AI_ASSETS_CDN: str = os.getenv("AI_ASSETS_CDN", "")
         self.AWS_REGION: str = os.getenv("AWS_REGION", "us-east-1")
 
         # ---------------------------------------------------------
         # AWS S3 Configuration (Static Exam Assets - New CDN)
         # ---------------------------------------------------------
         self.CDN_ASSETS_BUCKET: str = os.getenv("CDN_ASSETS_BUCKET", "simulacros-ai-assets")
-        self.CDN_CUSTOM_DOMAIN: str = os.getenv("CDN_CUSTOM_DOMAIN", "cdn.invicto.com.co") 
+        self.CDN_CUSTOM_DOMAIN: str = os.getenv("CDN_CUSTOM_DOMAIN", "cdn.invicto.com.co")
 
         # --- OpenAI Models ---
         self.OPENAI_AUDIO_MODEL: str = os.getenv("OPENAI_AUDIO_MODEL")
-        
+
         # NOTE: AUDIO TRANSCRIPTION and REALTIME models have been removed from here.
         # They are now dynamically loaded via src.config.model_config.get_model_config(mode)
-        
-        # Router Model Configuration 
+
+        # Router Model Configuration
         self.OPENAI_ROUTER_MODEL: str = os.getenv("OPENAI_MODEL_ROUTER")
         self.OPENAI_ROUTER_EFFORT: str = os.getenv("OPENAI_REASONING_EFFORT_ROUTER")
-        
+
         # Router Sampling
         try:
             temp_str = os.getenv("OPENAI_TEMP_ROUTER")
@@ -84,7 +89,7 @@ class Settings:
 
         # Global Image Generation Configuration
         self.IMAGE_GENERATION_SIZE: str = os.getenv("IMAGE_GENERATION_SIZE", "1536x1024")
-        
+
         # Dynamic Partial Images count
         try:
             self.IMAGE_GENERATION_PARTIALS: int = int(os.getenv("IMAGE_GENERATION_PARTIALS", "3"))
@@ -103,7 +108,7 @@ class Settings:
 
     def get_vector_search_max_results(self) -> int:
         return self.VECTOR_SEARCH_MAX_RESULTS
-        
+
     def get_code_interpreter_memory(self) -> str:
         return self.CODE_INTERPRETER_MEMORY
 
@@ -119,6 +124,12 @@ class Settings:
     def get_document_detail_omega(self) -> str:
         return self.OPENAI_DOCUMENT_DETAIL_OMEGA
 
+    def get_insights_table_name(self) -> str:
+        return self.INSIGHTS_TABLE_NAME
+
+    def get_insights_queue_url(self) -> str:
+        return self.INSIGHTS_QUEUE_URL
+
 
 settings = Settings()
 
@@ -126,20 +137,34 @@ settings = Settings()
 def get_openai_client() -> openai.Client:
     return settings.get_openai_client()
 
+
 def get_vector_search_max_results() -> int:
     return settings.get_vector_search_max_results()
+
 
 def get_code_interpreter_memory() -> str:
     return settings.get_code_interpreter_memory()
 
+
 def get_image_generation_size() -> str:
     return settings.get_image_generation_size()
+
 
 def get_image_generation_partials() -> int:
     return settings.get_image_generation_partials()
 
+
 def get_document_detail_alpha() -> str:
     return settings.get_document_detail_alpha()
 
+
 def get_document_detail_omega() -> str:
     return settings.get_document_detail_omega()
+
+
+def get_insights_table_name() -> str:
+    return settings.get_insights_table_name()
+
+
+def get_insights_queue_url() -> str:
+    return settings.get_insights_queue_url()
