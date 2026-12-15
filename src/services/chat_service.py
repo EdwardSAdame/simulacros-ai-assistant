@@ -25,15 +25,17 @@ from src.services.container_usage_service import ContainerUsageService
 
 logger = logging.getLogger(__name__)
 
+
 class ChatService:
     """
-    Handles standard conversational AI interactions, including custom Arena 
+    Handles standard conversational AI interactions, including custom Arena
     context injection, and high-performance parallel visualization generation.
     """
 
     @staticmethod
     def _log_usage(usage_data: dict, current_user: str | None, conversation_id: str, active_mode: str):
-        if not usage_data or not current_user: return
+        if not usage_data or not current_user:
+            return
         try:
             active_config = get_model_config(active_mode)
             engine_name = active_config.model
@@ -43,10 +45,10 @@ class ChatService:
 
             TokenUsageService().log_token_usage(
                 user_id=current_user,
-                conversation_id=conversation_id, 
-                source="chat",                   
-                tier=active_mode,   
-                engine=engine_name, 
+                conversation_id=conversation_id,
+                source="chat",
+                tier=active_mode,
+                engine=engine_name,
                 input_tokens=input_val,
                 output_tokens=output_val,
                 total_tokens=usage_data.get("total_tokens", 0),
@@ -58,7 +60,7 @@ class ChatService:
 
     @staticmethod
     def _log_container(user_id: str | None, conversation_id: str, container_id: str | None):
-        if not user_id or not container_id: 
+        if not user_id or not container_id:
             return
         try:
             memory_limit = get_code_interpreter_memory()
@@ -66,7 +68,7 @@ class ChatService:
                 user_id=user_id,
                 conversation_id=conversation_id,
                 container_id=container_id,
-                source="chat", 
+                source="chat",
                 memory_limit=memory_limit
             )
         except Exception as e:
@@ -87,35 +89,31 @@ class ChatService:
         category: str,
         display_name: str,
         requires_visuals: bool,
-        requires_web_search: bool,  
+        requires_web_search: bool,
         arena_id: str | None,
         attachments: List[Dict[str, str]],
         actual_conversation_id: str
     ) -> Tuple[str, Dict | None]:
-        
+
         logger.info(f"ChatService Debug -> ExamID: {exam_id}, Page: {page}")
 
         # 1. Setup Resources
         selected_vector_stores = get_stores_for_page(page, exam_id=exam_id)
-        
-        # ROUTER-DRIVEN WEB SEARCH: We completely bypass the old context check
-        web_search_config = {"scope": "open_web", "search_enabled": True} if requires_web_search else None
-        is_web_search_active = requires_web_search
 
         # EXCLUSIVE TOOL GATING: Prevent tool conflict by removing vector stores if web search is active
-        if is_web_search_active:
+        if requires_web_search:
             selected_vector_stores = None
             logger.info("Web search flag active: File Search tool disabled to force Open Web execution.")
 
         runtime_signals = build_runtime_context(
-            page=page, 
-            user_id=user_id, 
-            name=name, 
-            email=email, 
+            page=page,
+            user_id=user_id,
+            name=name,
+            email=email,
             requires_visuals=requires_visuals,
             attached_documents=attachments
         )
-        
+
         system_prompt = ""
         arena_files = []
 
@@ -126,12 +124,12 @@ class ChatService:
                 if arena_context:
                     arena_title = arena_context.get('Title', 'Custom Arena')
                     arena_instructions = arena_context.get('SystemInstructions', '')
-                    
+
                     arena_vector_store = arena_context.get('VectorStoreId')
                     arena_files = arena_context.get('Files', [])
-                    
+
                     # Respect tool gating for arena vector stores too
-                    if arena_vector_store and not is_web_search_active:
+                    if arena_vector_store and not requires_web_search:
                         if not selected_vector_stores:
                             selected_vector_stores = []
                         selected_vector_stores.append(arena_vector_store)
@@ -148,10 +146,10 @@ class ChatService:
         # 3. Standard System Prompt Fallback
         if not system_prompt:
             system_prompt = build_system_instructions(
-                extras=runtime_signals, 
-                exam_context=exam_context, 
-                requires_visuals=requires_visuals, 
-                web_search_active=is_web_search_active, 
+                extras=runtime_signals,
+                exam_context=exam_context,
+                requires_visuals=requires_visuals,
+                web_search_active=requires_web_search,
                 intent="chat",
                 category=category
             )
@@ -176,7 +174,7 @@ class ChatService:
                     "You are the analytical engine. Based on the user's request, "
                     "generate a strict analytical blueprint for a mathematical or data plot. "
                 )
-                
+
                 blueprint, blueprint_usage = generate_plot_blueprint(
                     conversation_input=conversation_input,
                     mode=mode,
@@ -201,19 +199,19 @@ class ChatService:
 
                 # Phase 2: Parallel Execution of Text and Conditionally Visual Code
                 with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
-                    
+
                     future_text = executor.submit(
                         send_message_to_assistant,
-                        conversation_input=conversation_input, 
-                        user_id=user_id, 
-                        page=page, 
-                        name=(name or None), 
+                        conversation_input=conversation_input,
+                        user_id=user_id,
+                        page=page,
+                        name=(name or None),
                         email=email,
-                        mode=mode, 
-                        system_instruction=text_prompt, 
-                        vector_store_ids=selected_vector_stores, 
-                        requires_visuals=False, 
-                        web_search_config=web_search_config, 
+                        mode=mode,
+                        system_instruction=text_prompt,
+                        vector_store_ids=selected_vector_stores,
+                        requires_visuals=False,
+                        requires_web_search=requires_web_search,
                         user_location=None,
                         attachments=attachments,
                         active_container_id=active_container_id,
@@ -225,13 +223,13 @@ class ChatService:
                     if is_valid_plot:
                         future_plot = executor.submit(
                             execute_plot_generation,
-                            blueprint=blueprint, 
-                            mode=mode, 
+                            blueprint=blueprint,
+                            mode=mode,
                             active_container_id=active_container_id
                         )
 
                     response_tuple = future_text.result()
-                    
+
                     plot_urls = []
                     plot_usage = {}
                     container_id = response_tuple[4] if len(response_tuple) > 4 else None
@@ -244,35 +242,35 @@ class ChatService:
                     final_reply_text = response_tuple[0]
                     generated_assets = plot_urls
                     sources_data = response_tuple[2] if len(response_tuple) > 2 else []
-                    
+
                     text_usage = response_tuple[3] if len(response_tuple) > 3 else {}
                     usage_data = {}
                     for key in ["input_tokens", "output_tokens", "total_tokens", "reasoning_tokens", "cached_tokens"]:
                         usage_data[key] = (
-                            text_usage.get(key, 0) + 
-                            blueprint_usage.get(key, 0) + 
+                            text_usage.get(key, 0) +
+                            blueprint_usage.get(key, 0) +
                             plot_usage.get(key, 0)
                         )
 
             else:
                 # Standard linear chat execution (No visuals required)
                 response_tuple = send_message_to_assistant(
-                    conversation_input=conversation_input, 
-                    user_id=user_id, 
-                    page=page, 
-                    name=(name or None), 
+                    conversation_input=conversation_input,
+                    user_id=user_id,
+                    page=page,
+                    name=(name or None),
                     email=email,
-                    mode=mode, 
-                    system_instruction=system_prompt, 
-                    vector_store_ids=selected_vector_stores, 
+                    mode=mode,
+                    system_instruction=system_prompt,
+                    vector_store_ids=selected_vector_stores,
                     requires_visuals=requires_visuals,
-                    web_search_config=web_search_config, 
+                    requires_web_search=requires_web_search,
                     attachments=attachments,
                     active_container_id=active_container_id,
                     conversation_id=actual_conversation_id,
                     arena_files=arena_files
                 )
-                
+
                 final_reply_text = response_tuple[0]
                 generated_assets = response_tuple[1]
                 sources_data = response_tuple[2] if len(response_tuple) > 2 else []
@@ -287,7 +285,7 @@ class ChatService:
             raise RuntimeError(f"OpenAI Chat API failed: {e}")
 
         # 5. Format Metadata Payload
-        meta_payload = {}  
+        meta_payload = {}
         if generated_assets and requires_visuals:
             meta_payload["type"] = "rich_chat"
             meta_payload["assets"] = [
@@ -299,11 +297,11 @@ class ChatService:
                 }
                 for url in generated_assets
             ]
-        
+
         if sources_data:
             meta_payload["sources"] = sources_data
-            
-        if not meta_payload: 
+
+        if not meta_payload:
             meta_payload = None
 
         return final_reply_text, meta_payload

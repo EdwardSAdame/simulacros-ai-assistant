@@ -2,14 +2,15 @@ import logging
 from typing import List, Dict, Any, Optional
 
 from src.config.settings import (
-    get_vector_search_max_results, 
+    get_vector_search_max_results,
     get_code_interpreter_memory,
     get_image_generation_size,
-    get_image_generation_partials 
+    get_image_generation_partials
 )
 from src.utils.logging_utils import log_event
 
 logger = logging.getLogger(__name__)
+
 
 class BaseAssistantClient:
     """
@@ -38,47 +39,47 @@ class BaseAssistantClient:
 
         if isinstance(usage_obj, dict):
             input_tokens = (
-                usage_obj.get("input_tokens") or 
-                usage_obj.get("prompt_tokens") or 
-                usage_obj.get("promptTokens") or 
+                usage_obj.get("input_tokens") or
+                usage_obj.get("prompt_tokens") or
+                usage_obj.get("promptTokens") or
                 usage_obj.get("prompt_token_count") or 0
             )
             output_tokens = (
-                usage_obj.get("output_tokens") or 
-                usage_obj.get("completion_tokens") or 
-                usage_obj.get("completionTokens") or 
+                usage_obj.get("output_tokens") or
+                usage_obj.get("completion_tokens") or
+                usage_obj.get("completionTokens") or
                 usage_obj.get("candidates_token_count") or 0
             )
             total_tokens = (
-                usage_obj.get("total_tokens") or 
+                usage_obj.get("total_tokens") or
                 usage_obj.get("totalTokens") or 0
             )
-            
+
             completion_details = usage_obj.get("output_tokens_details", usage_obj.get("completion_tokens_details", {}))
             reasoning_tokens = completion_details.get("reasoning_tokens", 0) if isinstance(completion_details, dict) else 0
-            
+
             prompt_details = usage_obj.get("input_tokens_details", usage_obj.get("prompt_tokens_details", {}))
             cached_tokens = prompt_details.get("cached_tokens", 0) if isinstance(prompt_details, dict) else 0
-            
+
         else:
             input_tokens = (
-                getattr(usage_obj, "input_tokens", None) or 
-                getattr(usage_obj, "prompt_tokens", None) or 
+                getattr(usage_obj, "input_tokens", None) or
+                getattr(usage_obj, "prompt_tokens", None) or
                 getattr(usage_obj, "promptTokens", None) or 0
             )
             output_tokens = (
-                getattr(usage_obj, "output_tokens", None) or 
-                getattr(usage_obj, "completion_tokens", None) or 
+                getattr(usage_obj, "output_tokens", None) or
+                getattr(usage_obj, "completion_tokens", None) or
                 getattr(usage_obj, "completionTokens", None) or 0
             )
             total_tokens = (
-                getattr(usage_obj, "total_tokens", None) or 
+                getattr(usage_obj, "total_tokens", None) or
                 getattr(usage_obj, "totalTokens", None) or 0
             )
-            
+
             completion_details = getattr(usage_obj, "output_tokens_details", getattr(usage_obj, "completion_tokens_details", None))
             reasoning_tokens = getattr(completion_details, "reasoning_tokens", 0) if completion_details else 0
-            
+
             prompt_details = getattr(usage_obj, "input_tokens_details", getattr(usage_obj, "prompt_tokens_details", None))
             cached_tokens = getattr(prompt_details, "cached_tokens", 0) if prompt_details else 0
 
@@ -128,13 +129,13 @@ class BaseAssistantClient:
         else:
             target_message = {"role": "user", "content": []}
             api_input.append(target_message)
-        
+
         current_content = target_message.get("content")
         if isinstance(current_content, str):
             target_message["content"] = [{"type": "input_text", "text": current_content}]
         elif current_content is None:
             target_message["content"] = []
-             
+
         valid_file_count = 0
         valid_image_count = 0
 
@@ -142,7 +143,7 @@ class BaseAssistantClient:
             url = None
             file_id = None
             file_data = None
-            
+
             if isinstance(item, dict):
                 url = item.get("url")
                 file_id = item.get("file_id")
@@ -154,7 +155,7 @@ class BaseAssistantClient:
                     file_id = item
                 elif item.startswith("data:"):
                     file_data = item
-            
+
             if url:
                 if BaseAssistantClient._is_image_url(url):
                     target_message["content"].append({
@@ -193,13 +194,13 @@ class BaseAssistantClient:
 
     @staticmethod
     def configure_tools(
-        vector_store_ids: Optional[List[str]] = None, 
-        requires_visuals: bool = False, 
-        requires_creative_images: bool = False, 
-        attachments: Optional[List[Any]] = None, 
-        web_search_config: Optional[Dict[str, Any]] = None, 
-        user_location: Optional[str] = None, 
-        cfg: Any = None, 
+        vector_store_ids: Optional[List[str]] = None,
+        requires_visuals: bool = False,
+        requires_creative_images: bool = False,
+        attachments: Optional[List[Any]] = None,
+        requires_web_search: bool = False,
+        user_location: Optional[Dict[str, str]] = None,
+        cfg: Any = None,
         active_container_id: Optional[str] = None,
         code_interpreter_only: bool = False,
         model_config: Any = None
@@ -211,34 +212,38 @@ class BaseAssistantClient:
             memory_limit = get_code_interpreter_memory()
             container_config = active_container_id if active_container_id else {"type": "auto", "memory_limit": memory_limit}
             tools.append({
-                "type": "code_interpreter", 
+                "type": "code_interpreter",
                 "container": container_config
             })
             log_event("container_requested", {
-                "context": "forced_code_interpreter", 
+                "context": "forced_code_interpreter",
                 "memory_limit": memory_limit,
                 "explicit_id": active_container_id
             })
             return tools
 
         if vector_store_ids:
-            tools.append({"type": "file_search", "vector_store_ids": vector_store_ids, "max_num_results": get_vector_search_max_results()})
-        
+            tools.append({
+                "type": "file_search",
+                "vector_store_ids": vector_store_ids,
+                "max_num_results": get_vector_search_max_results()
+            })
+
         if requires_visuals or (attachments and len(attachments) > 0):
             memory_limit = get_code_interpreter_memory()
             container_config = active_container_id if active_container_id else {"type": "auto", "memory_limit": memory_limit}
 
             tools.append({
-                "type": "code_interpreter", 
+                "type": "code_interpreter",
                 "container": container_config
             })
-            
+
             log_event("container_requested", {
-                "context": "chat", 
+                "context": "chat",
                 "memory_limit": memory_limit,
                 "explicit_id": active_container_id
             })
-            
+
         if requires_creative_images and active_cfg:
             tools.append({
                 "type": "image_generation",
@@ -248,43 +253,42 @@ class BaseAssistantClient:
                 "size": get_image_generation_size(),
                 "quality": getattr(active_cfg, "image_quality", "auto")
             })
-            
-        if web_search_config:
-            web_tool = {"type": "web_search"}
-            if "allowed_domains" in web_search_config:
-                 web_tool["filters"] = {"allowed_domains": web_search_config["allowed_domains"]}
-            if user_location: web_tool["user_location"] = user_location
+
+        if requires_web_search:
+            web_tool: Dict[str, Any] = {"type": "web_search"}
+            if user_location:
+                web_tool["user_location"] = user_location
             tools.append(web_tool)
-            
+
         return tools
 
     @staticmethod
     def build_request_payload(cfg, api_input, tools) -> Dict[str, Any]:
         sanitized_input = BaseAssistantClient.sanitize_input_content(api_input)
         req = {"model": cfg.model, "input": sanitized_input}
-        
+
         is_reasoning = (
-            cfg.model.startswith("o") or 
-            cfg.model.startswith("gpt-5") or 
+            cfg.model.startswith("o") or
+            cfg.model.startswith("gpt-5") or
             "reasoning" in cfg.model or
             (cfg.reasoning_effort is not None and cfg.reasoning_effort.lower() != "none")
         )
-        
+
         has_image_tool = False
         if tools:
             for tool in tools:
                 if tool.get("type") == "image_generation":
                     has_image_tool = True
                     break
-        
+
         if is_reasoning:
-            if cfg.reasoning_effort and not has_image_tool: 
+            if cfg.reasoning_effort and not has_image_tool:
                 req["reasoning"] = {"effort": cfg.reasoning_effort}
         else:
             req["temperature"] = cfg.temperature
             req["top_p"] = cfg.top_p
-        
-        if tools: 
+
+        if tools:
             req["tools"] = tools
-        
+
         return {k: v for k, v in req.items() if v is not None}

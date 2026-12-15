@@ -8,9 +8,9 @@ import openai
 from typing import List, Dict, Any, Tuple, Generator, Optional
 
 from src.config.settings import (
-    get_openai_client, 
+    get_openai_client,
     get_image_generation_size,
-    get_image_generation_partials 
+    get_image_generation_partials
 )
 from src.config.model_config import get_model_config
 
@@ -23,6 +23,7 @@ from .base_client import BaseAssistantClient
 
 logger = logging.getLogger(__name__)
 
+
 class ChatClient:
     """
     Handles standard and streaming chat interactions with OpenAI.
@@ -30,26 +31,26 @@ class ChatClient:
 
     @staticmethod
     def send_message_to_assistant(
-        conversation_input: List[Dict[str, Any]], 
-        user_id: str | None = None, 
-        page: str | None = None, 
-        name: str | None = None, 
-        email: str | None = None, 
+        conversation_input: List[Dict[str, Any]],
+        user_id: str | None = None,
+        page: str | None = None,
+        name: str | None = None,
+        email: str | None = None,
         mode: str = "omega",
         system_instruction: str | None = None,
         vector_store_ids: List[str] | None = None,
         requires_visuals: bool = False,
-        web_search_config: Dict[str, Any] | None = None,
+        requires_web_search: bool = False,
         user_location: Dict[str, str] | None = None,
         attachments: List[Dict[str, str]] | None = None,
         active_container_id: str | None = None,
         conversation_id: str | None = None,
         arena_files: List[Dict[str, Any]] | None = None
     ) -> Tuple[str, List[str], List[Dict[str, str]], Dict[str, int], Optional[str]]:
-        
+
         client = get_openai_client()
         cfg = get_model_config(mode)
-        
+
         system_text = system_instruction or build_runtime_signals(
             user_id, page, name, email, exam_context="GENERAL", requires_visuals=requires_visuals, intent="chat"
         )
@@ -64,7 +65,7 @@ class ChatClient:
             requires_visuals=requires_visuals,
             requires_creative_images=False,
             attachments=attachments,
-            web_search_config=web_search_config,
+            requires_web_search=requires_web_search,
             user_location=user_location,
             cfg=cfg,
             active_container_id=active_container_id,
@@ -75,7 +76,7 @@ class ChatClient:
 
         try:
             resp = client.responses.create(**req)
-            
+
         except openai.BadRequestError as e:
             error_message = str(e)
             if "context_length_exceeded" in error_message:
@@ -91,28 +92,28 @@ class ChatClient:
 
         text = getattr(resp, "output_text", None)
         output_list = getattr(resp, "output", []) or []
-        
+
         if not text:
             chunks = []
             for item in output_list:
                 content_list = getattr(item, "content", []) or []
                 for c in content_list:
-                    if getattr(c, "type", "") == "text": 
+                    if getattr(c, "type", "") == "text":
                         chunks.append(getattr(c, "text", ""))
             text = "\n".join(chunks).strip()
-        
-        if text: 
+
+        if text:
             text = re.sub(r'\[.*?\]\(sandbox:/mnt/data/.*?\)', '', text).strip()
             text = clean_text_citations(text)
 
         container_id = BaseAssistantClient.extract_container_id(output_list)
 
         generated_urls_map = handle_generated_files(client, resp, folder="chat_assets")
-        
+
         if isinstance(generated_urls_map, dict) and user_id:
             creative_image_urls = [url for fname, url in generated_urls_map.items() if fname.startswith("creative_image_")]
             creative_image_count = len(creative_image_urls)
-            
+
             if creative_image_count > 0:
                 try:
                     active_conversation = conversation_id if conversation_id else f"chat_{user_id[-6:]}"
@@ -120,7 +121,7 @@ class ChatClient:
                     image_tracker.log_image_usage(
                         user_id=user_id,
                         conversation_id=active_conversation,
-                        source="chat",  
+                        source="chat",
                         tier=mode,
                         engine=cfg.image_model,
                         size=get_image_generation_size(),
@@ -138,44 +139,43 @@ class ChatClient:
         usage_data = BaseAssistantClient.extract_usage_metrics(getattr(resp, "usage", None))
 
         return (text or "[No response]", generated_urls, sources_list, usage_data, container_id)
-            
+
     @staticmethod
     def stream_chat_response(
-        conversation_input: List[Dict[str, Any]], 
-        user_id: str | None = None, 
-        page: str | None = None, 
-        name: str | None = None, 
-        email: str | None = None, 
+        conversation_input: List[Dict[str, Any]],
+        user_id: str | None = None,
+        page: str | None = None,
+        name: str | None = None,
+        email: str | None = None,
         mode: str = "omega",
         system_instruction: str | None = None,
         enable_image_generation: bool = True,
         requires_web_search: bool = False,
+        user_location: Dict[str, str] | None = None,
         attachments: List[Dict[str, str]] | None = None,
         arena_files: List[Dict[str, Any]] | None = None
     ) -> Generator[Any, None, None]:
-        
+
         client = get_openai_client()
         cfg = get_model_config(mode)
-        
+
         system_text = system_instruction or build_runtime_signals(
             user_id, page, name, email, requires_visuals=False, intent="chat"
         )
-            
+
         api_input = [{"role": "system", "content": [{"type": "input_text", "text": system_text}]}]
         api_input.extend(conversation_input)
 
         if attachments:
             BaseAssistantClient.inject_file_inputs(api_input, attachments, cfg.document_detail_level)
 
-        web_search_config = {"scope": "open_web", "search_enabled": True} if requires_web_search else None
-        
         tools = BaseAssistantClient.configure_tools(
             vector_store_ids=None,
             requires_visuals=False,
             requires_creative_images=enable_image_generation,
             attachments=attachments,
-            web_search_config=web_search_config,
-            user_location=None,
+            requires_web_search=requires_web_search,
+            user_location=user_location,
             cfg=cfg,
             active_container_id=None,
             code_interpreter_only=False
@@ -186,7 +186,7 @@ class ChatClient:
 
         try:
             stream = client.responses.create(**req)
-            
+
         except openai.BadRequestError as e:
             error_message = str(e)
             if "context_length_exceeded" in error_message:
@@ -202,15 +202,15 @@ class ChatClient:
 
         for event in stream:
             event_type = getattr(event, "type", "")
-            
+
             if event_type == "response.completed":
                 resp_obj = getattr(event, "response", event)
-                
+
                 # Extract and yield usage metrics
                 usage_obj = getattr(resp_obj, "usage", None)
                 if usage_obj is not None:
                     yield {"type": "usage_metrics", "data": BaseAssistantClient.extract_usage_metrics(usage_obj)}
-                
+
                 # Pass arena_files down to the parser
                 sources_list = extract_sources(resp_obj, arena_files)
                 if sources_list:
