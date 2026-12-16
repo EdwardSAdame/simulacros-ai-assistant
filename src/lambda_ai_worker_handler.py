@@ -141,6 +141,7 @@ def lambda_handler(event, context):
             requires_visuals = False
             requires_web_search = False
             requires_web_images = False
+            image_query = ""
             category_key = "general"
             display_name = "General"
             num_questions = 5
@@ -183,6 +184,7 @@ def lambda_handler(event, context):
                     requires_visuals = routing_result.get("requires_visuals", False)
                     requires_web_search = routing_result.get("requires_web_search", False)
                     requires_web_images = routing_result.get("requires_web_images", False)
+                    image_query = routing_result.get("image_query", "")
                     num_questions = routing_result.get("num_questions", 5)
                     exam_type = routing_result.get("exam_type", "unknown")
 
@@ -265,6 +267,7 @@ def lambda_handler(event, context):
                         "requires_visuals": requires_visuals,
                         "requires_web_search": requires_web_search,
                         "requires_web_images": requires_web_images,
+                        "image_query": image_query,
                         "num_questions": num_questions,
                         "client_action": client_action,
                         "phrases_count": len(loading_phrases),
@@ -295,6 +298,7 @@ def lambda_handler(event, context):
                 requires_visuals=requires_visuals,
                 requires_web_search=requires_web_search,
                 requires_web_images=requires_web_images,
+                image_query=image_query,
                 stream_manager=stream_manager,
                 arena_id=arena_id,
                 exam_id=exam_id,

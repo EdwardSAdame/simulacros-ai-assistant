@@ -13,6 +13,7 @@ from src.utils.logging_utils import log_event
 # SERVICES
 from src.services.context_builder import build_runtime_context
 from src.services.arena_service import arena_service
+from src.services.web_image_service import WebImageService
 from src.config.system_instructions import build_system_instructions
 from src.config.arena_instructions import build_arena_system_instructions
 from src.assistant.assistant_client import (
@@ -29,7 +30,7 @@ logger = logging.getLogger(__name__)
 class ChatService:
     """
     Handles standard conversational AI interactions, including custom Arena
-    context injection, web search image delivery, and parallel visualization generation.
+    context injection, decoupled parallel web image delivery, and parallel visualization generation.
     """
 
     @staticmethod
@@ -115,21 +116,24 @@ class ChatService:
         arena_id: str | None,
         attachments: List[Dict[str, str]],
         actual_conversation_id: str,
-        requires_web_images: bool = False
+        requires_web_images: bool = False,
+        image_query: str = ""
     ) -> Tuple[str, Dict | None]:
+
+        clean_image_query = (image_query or "").strip()
+        should_fetch_web_images = bool(requires_web_images and clean_image_query)
 
         logger.info(
             f"ChatService Debug -> ExamID: {exam_id}, Page: {page}, "
-            f"WebSearch: {requires_web_search}, WebImages: {requires_web_images}"
+            f"WebSearch: {requires_web_search}, WebImages: {should_fetch_web_images}, "
+            f"ImageQuery: '{clean_image_query}'"
         )
-
-        effective_web_search = requires_web_search or requires_web_images
 
         # 1. Setup Resources
         selected_vector_stores = get_stores_for_page(page, exam_id=exam_id)
 
-        # EXCLUSIVE TOOL GATING: Prevent tool conflict by removing vector stores if web search is active
-        if effective_web_search:
+        # EXCLUSIVE TOOL GATING: Only disable vector stores when live text web search is requested
+        if requires_web_search:
             selected_vector_stores = None
             logger.info("Web search flag active: File Search tool disabled to force Open Web execution.")
 
@@ -157,7 +161,7 @@ class ChatService:
                     arena_files = arena_context.get("Files", [])
 
                     # Respect tool gating for arena vector stores too
-                    if arena_vector_store and not effective_web_search:
+                    if arena_vector_store and not requires_web_search:
                         if not selected_vector_stores:
                             selected_vector_stores = []
                         selected_vector_stores.append(arena_vector_store)
@@ -177,18 +181,17 @@ class ChatService:
                 extras=runtime_signals,
                 exam_context=exam_context,
                 requires_visuals=requires_visuals,
-                web_search_active=effective_web_search,
+                web_search_active=requires_web_search,
                 intent="chat",
                 category=category
             )
 
-        # 3.5 Visual Enrichment Directive (Only when router activates web image search)
-        if requires_web_images:
+        # 3.5 Decoupled Visual Reference Note (prevents refusals on explicit photo queries)
+        if should_fetch_web_images:
             system_prompt += (
-                "\n\n[SYSTEM NOTE: Visual enrichment is active for this response. "
-                "When executing web_search, retrieve an authentic real-world photograph, "
-                "portrait, or archival image of the central subject so the interface can display it "
-                "alongside your explanation. Do NOT embed raw image URLs or Markdown image tags in your text.]"
+                f"\n\n[SYSTEM NOTE: The interface is fetching and displaying an authentic visual reference "
+                f"for '{clean_image_query}' alongside your explanation. Answer naturally from your knowledge; "
+                f"do NOT state that you cannot display images and do NOT output raw image URLs or Markdown image links.]"
             )
 
         # Look up explicit container ID to prevent duplicate billing
@@ -203,7 +206,7 @@ class ChatService:
 
         plot_description = ""
 
-        # 4. Call AI (Parallel Execution for Visuals)
+        # 4. Call AI (Parallel Execution for Visuals and/or Decoupled Web Images)
         try:
             if requires_visuals:
                 # Phase 1: Micro-latency Blueprint Generation
@@ -234,8 +237,9 @@ class ChatService:
                 else:
                     text_prompt = system_prompt
 
-                # Phase 2: Parallel Execution of Text and Conditionally Visual Code
-                with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
+                # Phase 2: Parallel Execution of Text, Plot, and Optional Web Image
+                max_workers = 3 if should_fetch_web_images else 2
+                with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
 
                     future_text = executor.submit(
                         send_message_to_assistant,
@@ -248,8 +252,8 @@ class ChatService:
                         system_instruction=text_prompt,
                         vector_store_ids=selected_vector_stores,
                         requires_visuals=False,
-                        requires_web_search=effective_web_search,
-                        requires_web_images=requires_web_images,
+                        requires_web_search=requires_web_search,
+                        requires_web_images=False,
                         user_location=None,
                         attachments=attachments,
                         active_container_id=active_container_id,
@@ -266,6 +270,14 @@ class ChatService:
                             active_container_id=active_container_id
                         )
 
+                    future_web_images = None
+                    if should_fetch_web_images:
+                        future_web_images = executor.submit(
+                            WebImageService.fetch_images,
+                            clean_image_query,
+                            1
+                        )
+
                     response_tuple = future_text.result()
 
                     plot_urls = []
@@ -277,10 +289,17 @@ class ChatService:
                         if plot_container_id:
                             container_id = plot_container_id
 
+                    web_image_assets: List[Dict[str, str]] = []
+                    if future_web_images:
+                        try:
+                            web_image_assets = future_web_images.result() or []
+                        except Exception as img_err:
+                            logger.warning(f"Parallel web image fetch failed: {img_err}")
+
                     final_reply_text = response_tuple[0]
                     generated_assets: List[Any] = list(plot_urls)
-                    if requires_web_images and response_tuple[1]:
-                        generated_assets.extend(response_tuple[1])
+                    if web_image_assets:
+                        generated_assets.extend(web_image_assets)
                     sources_data = response_tuple[2] if len(response_tuple) > 2 else []
 
                     text_usage = response_tuple[3] if len(response_tuple) > 3 else {}
@@ -292,8 +311,52 @@ class ChatService:
                             plot_usage.get(key, 0)
                         )
 
+            elif should_fetch_web_images:
+                # Parallel Execution: Chat LLM (from weights/RAG) + Lightweight Image API
+                with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
+                    future_text = executor.submit(
+                        send_message_to_assistant,
+                        conversation_input=conversation_input,
+                        user_id=user_id,
+                        page=page,
+                        name=(name or None),
+                        email=email,
+                        mode=mode,
+                        system_instruction=system_prompt,
+                        vector_store_ids=selected_vector_stores,
+                        requires_visuals=False,
+                        requires_web_search=requires_web_search,
+                        requires_web_images=False,
+                        attachments=attachments,
+                        active_container_id=active_container_id,
+                        conversation_id=actual_conversation_id,
+                        arena_files=arena_files
+                    )
+
+                    future_web_images = executor.submit(
+                        WebImageService.fetch_images,
+                        clean_image_query,
+                        1
+                    )
+
+                    response_tuple = future_text.result()
+
+                    web_image_assets = []
+                    try:
+                        web_image_assets = future_web_images.result() or []
+                    except Exception as img_err:
+                        logger.warning(f"Parallel web image fetch failed: {img_err}")
+
+                final_reply_text = response_tuple[0]
+                generated_assets = list(response_tuple[1] or [])
+                if web_image_assets:
+                    generated_assets.extend(web_image_assets)
+                sources_data = response_tuple[2] if len(response_tuple) > 2 else []
+                usage_data = response_tuple[3] if len(response_tuple) > 3 else {}
+                container_id = response_tuple[4] if len(response_tuple) > 4 else None
+
             else:
-                # Standard linear chat execution (No visuals required)
+                # Standard linear chat execution (No visuals or web images required)
                 response_tuple = send_message_to_assistant(
                     conversation_input=conversation_input,
                     user_id=user_id,
@@ -303,9 +366,9 @@ class ChatService:
                     mode=mode,
                     system_instruction=system_prompt,
                     vector_store_ids=selected_vector_stores,
-                    requires_visuals=requires_visuals,
-                    requires_web_search=effective_web_search,
-                    requires_web_images=requires_web_images,
+                    requires_visuals=False,
+                    requires_web_search=requires_web_search,
+                    requires_web_images=False,
                     attachments=attachments,
                     active_container_id=active_container_id,
                     conversation_id=actual_conversation_id,
@@ -327,7 +390,7 @@ class ChatService:
 
         # 5. Format Metadata Payload
         meta_payload: Dict[str, Any] = {}
-        if generated_assets and (requires_visuals or requires_web_images):
+        if generated_assets and (requires_visuals or should_fetch_web_images):
             formatted_assets = cls._format_image_assets(generated_assets, plot_description)
             if formatted_assets:
                 meta_payload["type"] = "rich_chat"

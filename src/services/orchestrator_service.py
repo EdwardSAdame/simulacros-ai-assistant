@@ -48,6 +48,7 @@ class OrchestratorService:
         requires_visuals: bool = False,
         requires_web_search: bool = False,
         requires_web_images: bool = False,
+        image_query: str = "",
         stream_manager: Any | None = None,
         arena_id: str | None = None,
         exam_id: str | None = None,
@@ -134,6 +135,7 @@ class OrchestratorService:
             "exam_type": exam_type,
             "requires_web_search": requires_web_search,
             "requires_web_images": requires_web_images,
+            "image_query": image_query,
             "conversation_id": actual_conversation_id,
             "locked_exam_context": locked_exam_context
         })
@@ -245,6 +247,7 @@ class OrchestratorService:
                     requires_visuals=requires_visuals,
                     requires_web_search=requires_web_search,
                     requires_web_images=requires_web_images,
+                    image_query=image_query,
                     arena_id=arena_id,
                     attachments=documents,
                     actual_conversation_id=actual_conversation_id

@@ -31,11 +31,15 @@ class RouterResponse(BaseModel):
         default=False,
         description="True for 'chat' queries where an authentic real-world photograph, portrait, or archival image meaningfully helps the student recognize the central subject (even without an explicit photo request). False when abstract, procedural, comparative, administrative, already shown in recent turns, or better served by a computed plot or text alone."
     )
+    image_query: str = Field(
+        default="",
+        description="Canonical 2 to 5 word encyclopedia subject name for image retrieval when requires_web_images is true, stripped of conversational phrasing and question words. Empty string when requires_web_images is false."
+    )
     requires_visuals: bool = Field(
         description="True ONLY for programmatic quantitative plots, mathematical function graphs, geometric constructions, physics vector diagrams, or statistical charts that require Python plotting."
     )
     requires_web_search: bool = Field(
-        description="True if the text answer itself requires up-to-date real-time data, fact-verification, dates, schedules, costs, or university stats/cutoffs."
+        description="True strictly if the text answer itself requires up-to-date real-time data, fact-verification, dates, schedules, costs, or university stats/cutoffs. Independent of requires_web_images."
     )
     num_questions: int = Field(
         description="The number of questions requested if the intent is 'quiz', or the number of cards if the intent is 'flashcards'. Return 0 if the user does not specify a number."
@@ -93,6 +97,7 @@ class SemanticRouter:
                 "requires_visuals": False,
                 "requires_web_search": False,
                 "requires_web_images": False,
+                "image_query": "",
                 "num_questions": 0,
                 "loading_phrases": ["Procesando...", "Esperando datos..."],
                 "source": "fallback",
@@ -110,6 +115,7 @@ class SemanticRouter:
                 "requires_visuals": result.get("requires_visuals", False),
                 "requires_web_search": result.get("requires_web_search", False),
                 "requires_web_images": result.get("requires_web_images", False),
+                "image_query": result.get("image_query", ""),
                 "num_questions": result.get("num_questions", 0),
                 "loading_phrases": result.get("loading_phrases", ["Analizando...", "Pensando..."]),
                 "source": "ai",
@@ -126,6 +132,7 @@ class SemanticRouter:
                 "requires_visuals": False,
                 "requires_web_search": False,
                 "requires_web_images": False,
+                "image_query": "",
                 "num_questions": 0,
                 "loading_phrases": ["Analizando solicitud...", "Procesando informacion..."],
                 "source": "error_fallback",
@@ -256,12 +263,16 @@ class SemanticRouter:
             requires_visuals = data.get("requires_visuals", False)
             requires_web_search = data.get("requires_web_search", False)
             requires_web_images = data.get("requires_web_images", False)
+            image_query = (data.get("image_query") or "").strip()
 
             if intent != "chat":
                 requires_web_images = False
-            elif requires_web_images and not requires_web_search:
-                requires_web_search = True
-                logger.info("Router Override: Enforcing requires_web_search=True because requires_web_images=True.")
+                image_query = ""
+            elif not requires_web_images:
+                image_query = ""
+            elif not image_query:
+                requires_web_images = False
+                logger.warning("Router Guard: requires_web_images=True but image_query was empty; disabling web image fetch.")
 
             if intent == "quiz" and category in self.visual_categories:
                 requires_visuals = True
@@ -283,7 +294,8 @@ class SemanticRouter:
             logger.info(
                 f"Router: AI classified as category='{category}', intent='{intent}', "
                 f"exam_type='{exam_type}', web_search='{requires_web_search}', "
-                f"web_images='{requires_web_images}', visual_rationale='{visual_rationale}'"
+                f"web_images='{requires_web_images}', image_query='{image_query}', "
+                f"visual_rationale='{visual_rationale}'"
             )
             return {
                 "category": category,
@@ -294,6 +306,7 @@ class SemanticRouter:
                 "requires_visuals": requires_visuals,
                 "requires_web_search": requires_web_search,
                 "requires_web_images": requires_web_images,
+                "image_query": image_query,
                 "num_questions": num_questions,
                 "loading_phrases": phrases
             }

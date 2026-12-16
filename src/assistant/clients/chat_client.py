@@ -17,7 +17,6 @@ from src.services.signal_service import build_runtime_signals
 from src.assistant.artifact_handler import handle_generated_files
 from src.utils.response_parser import (
     extract_sources,
-    extract_web_search_images,
     clean_text_citations
 )
 from src.services.image_usage_service import ImageUsageService
@@ -31,28 +30,6 @@ class ChatClient:
     """
     Handles standard and streaming chat interactions with OpenAI.
     """
-
-    @staticmethod
-    def _log_web_image_diagnostics(output_list: List[Any], extracted_images: List[Any], context: str = "chat") -> None:
-        ws_calls = [
-            item for item in (output_list or [])
-            if (isinstance(item, dict) and item.get("type") == "web_search_call")
-            or getattr(item, "type", None) == "web_search_call"
-        ]
-        logger.info(
-            f"Web image search summary ({context}) -> "
-            f"web_search_calls={len(ws_calls)}, extracted_images={len(extracted_images)}"
-        )
-        if not extracted_images and ws_calls:
-            result_types = []
-            for call in ws_calls:
-                results = call.get("results") if isinstance(call, dict) else getattr(call, "results", None)
-                for r in (results or []):
-                    r_type = r.get("type") if isinstance(r, dict) else getattr(r, "type", type(r).__name__)
-                    result_types.append(r_type)
-            logger.warning(
-                f"Web image search ({context}) returned 0 images. Result types seen: {result_types}"
-            )
 
     @staticmethod
     def send_message_to_assistant(
@@ -92,7 +69,6 @@ class ChatClient:
             requires_creative_images=False,
             attachments=attachments,
             requires_web_search=requires_web_search,
-            requires_web_images=requires_web_images,
             user_location=user_location,
             cfg=cfg,
             active_container_id=active_container_id,
@@ -167,12 +143,6 @@ class ChatClient:
             else list(generated_urls_map or [])
         )
 
-        if requires_web_images:
-            web_search_images = extract_web_search_images(resp)
-            ChatClient._log_web_image_diagnostics(output_list, web_search_images, context="chat")
-            if web_search_images:
-                generated_assets.extend(web_search_images)
-
         usage_data = BaseAssistantClient.extract_usage_metrics(getattr(resp, "usage", None))
 
         return (text or "[No response]", generated_assets, sources_list, usage_data, container_id)
@@ -210,10 +180,9 @@ class ChatClient:
         tools = BaseAssistantClient.configure_tools(
             vector_store_ids=None,
             requires_visuals=False,
-            requires_creative_images=enable_image_generation and not requires_web_images,
+            requires_creative_images=enable_image_generation,
             attachments=attachments,
             requires_web_search=requires_web_search,
-            requires_web_images=requires_web_images,
             user_location=user_location,
             cfg=cfg,
             active_container_id=None,
@@ -254,16 +223,6 @@ class ChatClient:
                 sources_list = extract_sources(resp_obj, arena_files)
                 if sources_list:
                     yield {"type": "sources", "data": sources_list}
-
-                if requires_web_images:
-                    web_search_images = extract_web_search_images(resp_obj)
-                    ChatClient._log_web_image_diagnostics(
-                        getattr(resp_obj, "output", []) or [],
-                        web_search_images,
-                        context="stream"
-                    )
-                    if web_search_images:
-                        yield {"type": "web_search_images", "data": web_search_images}
 
             else:
                 yield event

@@ -64,22 +64,27 @@ CRITICAL CATEGORY RULES (CONTEXT INHERITANCE):
 - Set to true when intent is "chat" AND either the user directly requests a real-world visual reference OR the central subject is a specific, visually identifiable real-world entity whose physical appearance meaningfully enriches the explanation.
 - RESTRAINT PRINCIPLE (AVOID OVERKILL): Set to false whenever the primary learning value is abstract, conceptual, procedural, grammatical, mathematical, comparative, or administrative—where a photo adds visual clutter instead of clarity—when the subject was already shown in the immediate conversation history, when a computed plot is more appropriate (requires_visuals), or for any non-chat intent.
 
-6. VISUALS FLAG (requires_visuals):
+6. IMAGE SEARCH QUERY (image_query):
+- When requires_web_images is true, output a clean, canonical encyclopedia subject name (2 to 5 words) identifying the central entity for direct image retrieval.
+- Strip all conversational phrasing, question words, and visual request words so only the exact proper name, species, work, place, or artifact remains in Spanish (or its standard scientific/official title).
+- When requires_web_images is false, output an empty string ("").
+
+7. VISUALS FLAG (requires_visuals):
 - Set to true ONLY when the explanation genuinely requires a programmatic, quantitative graphic—such as a mathematical function plot, coordinate geometry figure, physics force/vector diagram, or statistical chart—that must be computed and plotted rather than photographed.
 - Keep false for Markdown tables, text summaries, and real-world subjects handled by requires_web_images.
 
-7. WEB SEARCH FLAG (requires_web_search):
+8. WEB SEARCH FLAG (requires_web_search):
 - Evaluate this strictly for whether the TEXT answer itself requires live internet verification beyond static foundational training (dynamic calendars, registration schedules, deadlines, application costs, fees, pricing, university cutoff scores, or active current events).
-- Evaluate this independently of requires_web_images; the backend automatically enables web search execution whenever requires_web_images is true.
+- Keep this completely independent of requires_web_images: image retrieval runs through a separate parallel service, so static historical, scientific, or cultural subjects should keep requires_web_search false even when requires_web_images is true.
 
-8. QUANTITY EXTRACTION (num_questions):
+9. QUANTITY EXTRACTION (num_questions):
 - If intent is "quiz" or "flashcards", extract the explicitly requested raw integer QUANTITY that the user wants to generate. If the user does not explicitly state a number, output 0.
 - If intent is "chat" or any other non-generation intent, this MUST be 0. Do NOT extract a number if you are not generating a quiz or flashcards.
 
-9. LOADING PHRASES (loading_phrases):
+10. LOADING PHRASES (loading_phrases):
 - Generate an array of 3 distinct, analytical phrases (max 5 words each) extracting key nouns or verbs from the input.
 
-10. CUSTOM TOPIC EXTRACTION (custom_topic):
+11. CUSTOM TOPIC EXTRACTION (custom_topic):
 - Extract the specific subject, topic, or document focus requested by the user (e.g., "Ingles", "Historia", "Relaciones").
 - If the user refers to an uploaded file (e.g., "este documento", "el pdf"), extract a descriptive label if possible, or simply output "Documento adjunto".
 - If no specific custom topic or document is mentioned, leave this field empty ("").
