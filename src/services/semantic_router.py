@@ -10,38 +10,42 @@ logger = logging.getLogger(__name__)
 
 
 class RouterResponse(BaseModel):
+    intent: Literal["chat", "quiz", "creative_image", "mentalMap", "flashcards"] = Field(
+        description="The primary intent of the user. Evaluate this first. Use 'mentalMap' if the user asks for a mind map, conceptual map, or structural diagram. Use 'flashcards' for studying, memorizing, or reviewing facts."
+    )
     category: str = Field(
         description="The academic category or subject of the query in snake_case without accents."
     )
     display_name: str = Field(
         description="The perfectly capitalized and accented name of the subject."
     )
-    custom_topic: str = Field(
-        default="",
-        description="The specific custom subject, topic, or document focus requested by the user (e.g., 'Ingles', 'Historia', 'Relaciones'). Leave empty if no specific custom topic is mentioned."
-    )
-    intent: Literal["chat", "quiz", "creative_image", "mentalMap", "flashcards"] = Field(
-        description="The primary intent of the user. Use 'mentalMap' if the user asks for a mind map, conceptual map, or structural diagram. Use 'flashcards' for studying, memorizing, or reviewing facts."
-    )
     exam_type: Literal["icfes", "unal", "unknown"] = Field(
         default="unknown",
         description="The target examination framework. Select 'unal' if the user explicitly mentions UNAL, Universidad Nacional, Nacho, or UN. Select 'icfes' if the user explicitly mentions ICFES, Saber 11, or Saber. Select 'unknown' if no specific examination framework is explicitly mentioned in the current user message."
     )
+    visual_rationale: str = Field(
+        default="",
+        description="One brief sentence (max 15 words) evaluating whether comprehension and UX genuinely benefit from a real-world photo, a computed quantitative plot, or text alone."
+    )
     requires_web_images: bool = Field(
         default=False,
-        description="True for 'chat' queries whose central subject is a visually identifiable real-world entity (a person, place, organism, artwork, structure, artifact, or event) that benefits from an authentic photograph, portrait, or archival image, even when the user does not ask for an image and even when the topic is historical."
+        description="True for 'chat' queries where an authentic real-world photograph, portrait, or archival image meaningfully helps the student recognize the central subject (even without an explicit photo request). False when abstract, procedural, comparative, administrative, already shown in recent turns, or better served by a computed plot or text alone."
     )
     requires_visuals: bool = Field(
         description="True ONLY for programmatic quantitative plots, mathematical function graphs, geometric constructions, physics vector diagrams, or statistical charts that require Python plotting."
     )
     requires_web_search: bool = Field(
-        description="True if the text answer itself requires up-to-date real-time data, fact-verification, dates, schedules, costs, or historical university stats/cutoffs."
+        description="True if the text answer itself requires up-to-date real-time data, fact-verification, dates, schedules, costs, or university stats/cutoffs."
     )
     num_questions: int = Field(
         description="The number of questions requested if the intent is 'quiz', or the number of cards if the intent is 'flashcards'. Return 0 if the user does not specify a number."
     )
     loading_phrases: List[str] = Field(
         description="2 to 3 engaging loading phrases in Spanish relevant to the query."
+    )
+    custom_topic: str = Field(
+        default="",
+        description="The specific custom subject, topic, or document focus requested by the user (e.g., 'Ingles', 'Historia', 'Relaciones'). Leave empty if no specific custom topic is mentioned."
     )
 
 
@@ -248,6 +252,7 @@ class SemanticRouter:
             else:
                 exam_type = "unknown"
 
+            visual_rationale = (data.get("visual_rationale") or "").strip()
             requires_visuals = data.get("requires_visuals", False)
             requires_web_search = data.get("requires_web_search", False)
             requires_web_images = data.get("requires_web_images", False)
@@ -278,7 +283,7 @@ class SemanticRouter:
             logger.info(
                 f"Router: AI classified as category='{category}', intent='{intent}', "
                 f"exam_type='{exam_type}', web_search='{requires_web_search}', "
-                f"web_images='{requires_web_images}'"
+                f"web_images='{requires_web_images}', visual_rationale='{visual_rationale}'"
             )
             return {
                 "category": category,

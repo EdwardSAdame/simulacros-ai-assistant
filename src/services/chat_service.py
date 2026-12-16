@@ -118,7 +118,10 @@ class ChatService:
         requires_web_images: bool = False
     ) -> Tuple[str, Dict | None]:
 
-        logger.info(f"ChatService Debug -> ExamID: {exam_id}, Page: {page}, WebImages: {requires_web_images}")
+        logger.info(
+            f"ChatService Debug -> ExamID: {exam_id}, Page: {page}, "
+            f"WebSearch: {requires_web_search}, WebImages: {requires_web_images}"
+        )
 
         effective_web_search = requires_web_search or requires_web_images
 
@@ -177,6 +180,15 @@ class ChatService:
                 web_search_active=effective_web_search,
                 intent="chat",
                 category=category
+            )
+
+        # 3.5 Visual Enrichment Directive (Only when router activates web image search)
+        if requires_web_images:
+            system_prompt += (
+                "\n\n[SYSTEM NOTE: Visual enrichment is active for this response. "
+                "When executing web_search, retrieve an authentic real-world photograph, "
+                "portrait, or archival image of the central subject so the interface can display it "
+                "alongside your explanation. Do NOT embed raw image URLs or Markdown image tags in your text.]"
             )
 
         # Look up explicit container ID to prevent duplicate billing

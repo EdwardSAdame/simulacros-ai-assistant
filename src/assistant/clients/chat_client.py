@@ -33,6 +33,28 @@ class ChatClient:
     """
 
     @staticmethod
+    def _log_web_image_diagnostics(output_list: List[Any], extracted_images: List[Any], context: str = "chat") -> None:
+        ws_calls = [
+            item for item in (output_list or [])
+            if (isinstance(item, dict) and item.get("type") == "web_search_call")
+            or getattr(item, "type", None) == "web_search_call"
+        ]
+        logger.info(
+            f"Web image search summary ({context}) -> "
+            f"web_search_calls={len(ws_calls)}, extracted_images={len(extracted_images)}"
+        )
+        if not extracted_images and ws_calls:
+            result_types = []
+            for call in ws_calls:
+                results = call.get("results") if isinstance(call, dict) else getattr(call, "results", None)
+                for r in (results or []):
+                    r_type = r.get("type") if isinstance(r, dict) else getattr(r, "type", type(r).__name__)
+                    result_types.append(r_type)
+            logger.warning(
+                f"Web image search ({context}) returned 0 images. Result types seen: {result_types}"
+            )
+
+    @staticmethod
     def send_message_to_assistant(
         conversation_input: List[Dict[str, Any]],
         user_id: str | None = None,
@@ -147,6 +169,7 @@ class ChatClient:
 
         if requires_web_images:
             web_search_images = extract_web_search_images(resp)
+            ChatClient._log_web_image_diagnostics(output_list, web_search_images, context="chat")
             if web_search_images:
                 generated_assets.extend(web_search_images)
 
@@ -187,7 +210,7 @@ class ChatClient:
         tools = BaseAssistantClient.configure_tools(
             vector_store_ids=None,
             requires_visuals=False,
-            requires_creative_images=enable_image_generation,
+            requires_creative_images=enable_image_generation and not requires_web_images,
             attachments=attachments,
             requires_web_search=requires_web_search,
             requires_web_images=requires_web_images,
@@ -234,6 +257,11 @@ class ChatClient:
 
                 if requires_web_images:
                     web_search_images = extract_web_search_images(resp_obj)
+                    ChatClient._log_web_image_diagnostics(
+                        getattr(resp_obj, "output", []) or [],
+                        web_search_images,
+                        context="stream"
+                    )
                     if web_search_images:
                         yield {"type": "web_search_images", "data": web_search_images}
 

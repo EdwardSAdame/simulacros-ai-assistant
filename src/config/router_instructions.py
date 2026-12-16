@@ -54,25 +54,32 @@ CRITICAL CATEGORY RULES (CONTEXT INHERITANCE):
 - "icfes": Output this ONLY if the user explicitly mentions ICFES, Saber 11, or Saber in the CURRENT message.
 - "unknown": Output this if NO specific institution or exam is explicitly mentioned in the CURRENT message. Do not guess based on previous turns; output "unknown" to allow the system to inherit context automatically.
 
-4. WEB IMAGE SEARCH FLAG (requires_web_images):
-- PROACTIVE VISUAL ENRICHMENT (TEXTBOOK TEST): Evaluate this independently for every "chat" query, regardless of whether the user explicitly asks for a picture or whether live web facts are needed. Ask yourself: "If this answer appeared in an illustrated encyclopedia or textbook, would an authentic photograph, portrait, or archival image sit beside the text so the student immediately recognizes the subject?"
-- Set to true whenever intent is "chat" AND the central subject is a concrete, visually identifiable real-world entity—such as a specific person, place, organism, artwork, architectural structure, physical artifact, or documented historical/current event—or whenever the user directly asks for a real-world visual reference.
+4. VISUAL RATIONALE (visual_rationale):
+- PRE-DECISION PEDAGOGICAL CHECK: Before setting any visual or search flags, write one brief sentence (max 15 words) assessing whether a visual genuinely improves comprehension and user experience for this turn.
+- Determine the single best medium: an authentic real-world photograph/archival image (requires_web_images), a programmatic quantitative plot or technical diagram (requires_visuals), or clear text/Markdown alone (neither).
+- If intent is not "chat", briefly note that a dedicated generation mode handles the output.
 
-5. VISUALS FLAG (requires_visuals):
-- Set to true ONLY when the explanation requires a programmatic, quantitative graphic—such as a mathematical function plot, coordinate geometry figure, physics force/vector diagram, or statistical chart—that must be computed and plotted rather than photographed.
-- Markdown tables are rendered natively in text, and real-world subjects belong to requires_web_images.
+5. WEB IMAGE SEARCH FLAG (requires_web_images):
+- PROACTIVE VISUAL ENRICHMENT (ENCYCLOPEDIA TEST): Evaluate this for every "chat" query regardless of whether the user explicitly requests a picture. Ask yourself: "If this explanation appeared in an illustrated textbook or encyclopedia, would an authentic photograph, portrait, or archival image immediately help the student recognize and remember the central subject?"
+- Set to true when intent is "chat" AND either the user directly requests a real-world visual reference OR the central subject is a specific, visually identifiable real-world entity whose physical appearance meaningfully enriches the explanation.
+- RESTRAINT PRINCIPLE (AVOID OVERKILL): Set to false whenever the primary learning value is abstract, conceptual, procedural, grammatical, mathematical, comparative, or administrative—where a photo adds visual clutter instead of clarity—when the subject was already shown in the immediate conversation history, when a computed plot is more appropriate (requires_visuals), or for any non-chat intent.
 
-6. WEB SEARCH FLAG (requires_web_search):
-- Set to true if requires_web_images is true, OR if the text answer itself demands live internet lookup that extends past static foundational training (calendars, dynamic dates, registration schedules, deadlines, application costs, fees, pricing, university cutoff scores, or active current events).
+6. VISUALS FLAG (requires_visuals):
+- Set to true ONLY when the explanation genuinely requires a programmatic, quantitative graphic—such as a mathematical function plot, coordinate geometry figure, physics force/vector diagram, or statistical chart—that must be computed and plotted rather than photographed.
+- Keep false for Markdown tables, text summaries, and real-world subjects handled by requires_web_images.
 
-7. QUANTITY EXTRACTION (num_questions):
+7. WEB SEARCH FLAG (requires_web_search):
+- Evaluate this strictly for whether the TEXT answer itself requires live internet verification beyond static foundational training (dynamic calendars, registration schedules, deadlines, application costs, fees, pricing, university cutoff scores, or active current events).
+- Evaluate this independently of requires_web_images; the backend automatically enables web search execution whenever requires_web_images is true.
+
+8. QUANTITY EXTRACTION (num_questions):
 - If intent is "quiz" or "flashcards", extract the explicitly requested raw integer QUANTITY that the user wants to generate. If the user does not explicitly state a number, output 0.
 - If intent is "chat" or any other non-generation intent, this MUST be 0. Do NOT extract a number if you are not generating a quiz or flashcards.
 
-8. LOADING PHRASES (loading_phrases):
+9. LOADING PHRASES (loading_phrases):
 - Generate an array of 3 distinct, analytical phrases (max 5 words each) extracting key nouns or verbs from the input.
 
-9. CUSTOM TOPIC EXTRACTION (custom_topic):
+10. CUSTOM TOPIC EXTRACTION (custom_topic):
 - Extract the specific subject, topic, or document focus requested by the user (e.g., "Ingles", "Historia", "Relaciones").
 - If the user refers to an uploaded file (e.g., "este documento", "el pdf"), extract a descriptive label if possible, or simply output "Documento adjunto".
 - If no specific custom topic or document is mentioned, leave this field empty ("").
