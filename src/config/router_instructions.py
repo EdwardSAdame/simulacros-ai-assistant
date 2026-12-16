@@ -66,8 +66,9 @@ CRITICAL CATEGORY RULES (CONTEXT INHERITANCE):
 - IMAGE DEPENDENCY: Whenever requires_web_images is true, requires_web_search MUST also be true.
 
 6. WEB IMAGE SEARCH FLAG (requires_web_images):
-- Set to true ONLY when intent is "chat" AND the user asks to see an authentic real-world photograph or visual reference, OR the subject is a concrete real-world entity whose appearance directly aids understanding (landmarks, geographic places, historical figures, famous artworks, architectural structures, biological species, or real-world events).
-- Leave as false for text-only lookups, mathematical plots (handled by requires_visuals), original artwork requests (handled by intent "creative_image"), and all non-chat intents.
+- PROACTIVE VISUAL ENRICHMENT (TEXTBOOK TEST): Evaluate this for every "chat" query, regardless of whether the user explicitly requests a picture. Ask yourself: "If this answer appeared in an illustrated encyclopedia or textbook, would an authentic photograph, portrait, or archival image sit beside the text so the student immediately recognizes the subject?"
+- Set to true whenever intent is "chat" AND the central subject is a concrete, visually identifiable real-world entity—such as a specific person, place, organism, artwork, architectural structure, physical artifact, or documented historical/current event—or whenever the user directly asks for a real-world visual reference.
+- Keep false when the query is purely abstract, conceptual, procedural, numerical, or administrative (definitions, grammar, dates, fees, equations, or abstract theories), or when another visual channel applies (plotted math/data via requires_visuals, or original art via intent "creative_image").
 
 7. QUANTITY EXTRACTION (num_questions):
 - If intent is "quiz" or "flashcards", extract the explicitly requested raw integer QUANTITY that the user wants to generate. If the user does not explicitly state a number, output 0.

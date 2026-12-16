@@ -35,7 +35,7 @@ class RouterResponse(BaseModel):
     )
     requires_web_images: bool = Field(
         default=False,
-        description="True only when intent is 'chat' and the user asks for or strongly benefits from an authentic real-world photograph or visual reference (landmarks, places, historical figures, artworks, architectural structures, biological species, or events)."
+        description="True for 'chat' queries whose central subject is a visually identifiable real-world entity (a person, place, organism, artwork, structure, artifact, or event) that benefits from an authentic textbook-style photograph or portrait, even when the user does not explicitly ask for an image."
     )
     num_questions: int = Field(
         description="The number of questions requested if the intent is 'quiz', or the number of cards if the intent is 'flashcards'. Return 0 if the user does not specify a number."
