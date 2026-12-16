@@ -3,7 +3,6 @@
 
 import logging
 import re
-import json
 import openai
 from typing import List, Dict, Any, Tuple, Generator, Optional
 
@@ -16,7 +15,11 @@ from src.config.model_config import get_model_config
 
 from src.services.signal_service import build_runtime_signals
 from src.assistant.artifact_handler import handle_generated_files
-from src.utils.response_parser import extract_sources, clean_text_citations
+from src.utils.response_parser import (
+    extract_sources,
+    extract_web_search_images,
+    clean_text_citations
+)
 from src.services.image_usage_service import ImageUsageService
 
 from .base_client import BaseAssistantClient
@@ -41,12 +44,13 @@ class ChatClient:
         vector_store_ids: List[str] | None = None,
         requires_visuals: bool = False,
         requires_web_search: bool = False,
+        requires_web_images: bool = False,
         user_location: Dict[str, str] | None = None,
         attachments: List[Dict[str, str]] | None = None,
         active_container_id: str | None = None,
         conversation_id: str | None = None,
         arena_files: List[Dict[str, Any]] | None = None
-    ) -> Tuple[str, List[str], List[Dict[str, str]], Dict[str, int], Optional[str]]:
+    ) -> Tuple[str, List[Any], List[Dict[str, str]], Dict[str, int], Optional[str]]:
 
         client = get_openai_client()
         cfg = get_model_config(mode)
@@ -66,6 +70,7 @@ class ChatClient:
             requires_creative_images=False,
             attachments=attachments,
             requires_web_search=requires_web_search,
+            requires_web_images=requires_web_images,
             user_location=user_location,
             cfg=cfg,
             active_container_id=active_container_id,
@@ -103,7 +108,7 @@ class ChatClient:
             text = "\n".join(chunks).strip()
 
         if text:
-            text = re.sub(r'\[.*?\]\(sandbox:/mnt/data/.*?\)', '', text).strip()
+            text = re.sub(r"\[.*?\]\(sandbox:/mnt/data/.*?\)", "", text).strip()
             text = clean_text_citations(text)
 
         container_id = BaseAssistantClient.extract_container_id(output_list)
@@ -135,10 +140,19 @@ class ChatClient:
 
         # Pass arena_files down to the parser
         sources_list = extract_sources(resp, arena_files)
-        generated_urls = list(generated_urls_map.values()) if isinstance(generated_urls_map, dict) else generated_urls_map
+        generated_assets: List[Any] = (
+            list(generated_urls_map.values()) if isinstance(generated_urls_map, dict)
+            else list(generated_urls_map or [])
+        )
+
+        if requires_web_images:
+            web_search_images = extract_web_search_images(resp)
+            if web_search_images:
+                generated_assets.extend(web_search_images)
+
         usage_data = BaseAssistantClient.extract_usage_metrics(getattr(resp, "usage", None))
 
-        return (text or "[No response]", generated_urls, sources_list, usage_data, container_id)
+        return (text or "[No response]", generated_assets, sources_list, usage_data, container_id)
 
     @staticmethod
     def stream_chat_response(
@@ -151,6 +165,7 @@ class ChatClient:
         system_instruction: str | None = None,
         enable_image_generation: bool = True,
         requires_web_search: bool = False,
+        requires_web_images: bool = False,
         user_location: Dict[str, str] | None = None,
         attachments: List[Dict[str, str]] | None = None,
         arena_files: List[Dict[str, Any]] | None = None
@@ -175,6 +190,7 @@ class ChatClient:
             requires_creative_images=enable_image_generation,
             attachments=attachments,
             requires_web_search=requires_web_search,
+            requires_web_images=requires_web_images,
             user_location=user_location,
             cfg=cfg,
             active_container_id=None,
@@ -215,6 +231,11 @@ class ChatClient:
                 sources_list = extract_sources(resp_obj, arena_files)
                 if sources_list:
                     yield {"type": "sources", "data": sources_list}
+
+                if requires_web_images:
+                    web_search_images = extract_web_search_images(resp_obj)
+                    if web_search_images:
+                        yield {"type": "web_search_images", "data": web_search_images}
 
             else:
                 yield event

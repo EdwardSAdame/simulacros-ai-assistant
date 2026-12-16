@@ -203,7 +203,9 @@ class BaseAssistantClient:
         cfg: Any = None,
         active_container_id: Optional[str] = None,
         code_interpreter_only: bool = False,
-        model_config: Any = None
+        model_config: Any = None,
+        requires_web_images: bool = False,
+        max_web_images: int = 1
     ) -> List[Dict[str, Any]]:
         tools = []
         active_cfg = cfg or model_config
@@ -254,10 +256,16 @@ class BaseAssistantClient:
                 "quality": getattr(active_cfg, "image_quality", "auto")
             })
 
-        if requires_web_search:
+        if requires_web_search or requires_web_images:
             web_tool: Dict[str, Any] = {"type": "web_search"}
             if user_location:
                 web_tool["user_location"] = user_location
+            if requires_web_images:
+                web_tool["search_content_types"] = ["image", "text"]
+                web_tool["image_settings"] = {
+                    "max_results": max_web_images,
+                    "caption": True
+                }
             tools.append(web_tool)
 
         return tools
@@ -265,7 +273,7 @@ class BaseAssistantClient:
     @staticmethod
     def build_request_payload(cfg, api_input, tools) -> Dict[str, Any]:
         sanitized_input = BaseAssistantClient.sanitize_input_content(api_input)
-        req = {"model": cfg.model, "input": sanitized_input}
+        req: Dict[str, Any] = {"model": cfg.model, "input": sanitized_input}
 
         is_reasoning = (
             cfg.model.startswith("o") or
@@ -275,11 +283,14 @@ class BaseAssistantClient:
         )
 
         has_image_tool = False
+        has_web_image_search = False
         if tools:
             for tool in tools:
-                if tool.get("type") == "image_generation":
+                tool_type = tool.get("type")
+                if tool_type == "image_generation":
                     has_image_tool = True
-                    break
+                elif tool_type == "web_search" and "image" in (tool.get("search_content_types") or []):
+                    has_web_image_search = True
 
         if is_reasoning:
             if cfg.reasoning_effort and not has_image_tool:
@@ -290,5 +301,8 @@ class BaseAssistantClient:
 
         if tools:
             req["tools"] = tools
+
+        if has_web_image_search:
+            req["include"] = ["web_search_call.results"]
 
         return {k: v for k, v in req.items() if v is not None}

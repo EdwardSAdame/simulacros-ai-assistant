@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 class ChatService:
     """
     Handles standard conversational AI interactions, including custom Arena
-    context injection, and high-performance parallel visualization generation.
+    context injection, web search image delivery, and parallel visualization generation.
     """
 
     @staticmethod
@@ -74,6 +74,28 @@ class ChatService:
         except Exception as e:
             logger.error(f"Failed to log container usage: {e}")
 
+    @staticmethod
+    def _format_image_assets(raw_assets: List[Any], plot_description: str = "") -> List[Dict[str, Any]]:
+        formatted: List[Dict[str, Any]] = []
+        for item in raw_assets:
+            if isinstance(item, dict):
+                url = (item.get("url") or "").strip()
+                if not url:
+                    continue
+                asset = dict(item)
+                asset.setdefault("type", "image")
+                asset.setdefault("alt", "Web Search Image")
+                asset.setdefault("description", "")
+                formatted.append(asset)
+            elif isinstance(item, str) and item.strip():
+                formatted.append({
+                    "type": "image",
+                    "url": item.strip(),
+                    "alt": "Generated Visualization",
+                    "description": plot_description
+                })
+        return formatted
+
     @classmethod
     def execute_standard_chat(
         cls,
@@ -92,16 +114,19 @@ class ChatService:
         requires_web_search: bool,
         arena_id: str | None,
         attachments: List[Dict[str, str]],
-        actual_conversation_id: str
+        actual_conversation_id: str,
+        requires_web_images: bool = False
     ) -> Tuple[str, Dict | None]:
 
-        logger.info(f"ChatService Debug -> ExamID: {exam_id}, Page: {page}")
+        logger.info(f"ChatService Debug -> ExamID: {exam_id}, Page: {page}, WebImages: {requires_web_images}")
+
+        effective_web_search = requires_web_search or requires_web_images
 
         # 1. Setup Resources
         selected_vector_stores = get_stores_for_page(page, exam_id=exam_id)
 
         # EXCLUSIVE TOOL GATING: Prevent tool conflict by removing vector stores if web search is active
-        if requires_web_search:
+        if effective_web_search:
             selected_vector_stores = None
             logger.info("Web search flag active: File Search tool disabled to force Open Web execution.")
 
@@ -122,14 +147,14 @@ class ChatService:
             try:
                 arena_context = arena_service.get_arena_context(user_id, arena_id)
                 if arena_context:
-                    arena_title = arena_context.get('Title', 'Custom Arena')
-                    arena_instructions = arena_context.get('SystemInstructions', '')
+                    arena_title = arena_context.get("Title", "Custom Arena")
+                    arena_instructions = arena_context.get("SystemInstructions", "")
 
-                    arena_vector_store = arena_context.get('VectorStoreId')
-                    arena_files = arena_context.get('Files', [])
+                    arena_vector_store = arena_context.get("VectorStoreId")
+                    arena_files = arena_context.get("Files", [])
 
                     # Respect tool gating for arena vector stores too
-                    if arena_vector_store and not requires_web_search:
+                    if arena_vector_store and not effective_web_search:
                         if not selected_vector_stores:
                             selected_vector_stores = []
                         selected_vector_stores.append(arena_vector_store)
@@ -149,7 +174,7 @@ class ChatService:
                 extras=runtime_signals,
                 exam_context=exam_context,
                 requires_visuals=requires_visuals,
-                web_search_active=requires_web_search,
+                web_search_active=effective_web_search,
                 intent="chat",
                 category=category
             )
@@ -211,7 +236,8 @@ class ChatService:
                         system_instruction=text_prompt,
                         vector_store_ids=selected_vector_stores,
                         requires_visuals=False,
-                        requires_web_search=requires_web_search,
+                        requires_web_search=effective_web_search,
+                        requires_web_images=requires_web_images,
                         user_location=None,
                         attachments=attachments,
                         active_container_id=active_container_id,
@@ -240,7 +266,9 @@ class ChatService:
                             container_id = plot_container_id
 
                     final_reply_text = response_tuple[0]
-                    generated_assets = plot_urls
+                    generated_assets: List[Any] = list(plot_urls)
+                    if requires_web_images and response_tuple[1]:
+                        generated_assets.extend(response_tuple[1])
                     sources_data = response_tuple[2] if len(response_tuple) > 2 else []
 
                     text_usage = response_tuple[3] if len(response_tuple) > 3 else {}
@@ -264,7 +292,8 @@ class ChatService:
                     system_instruction=system_prompt,
                     vector_store_ids=selected_vector_stores,
                     requires_visuals=requires_visuals,
-                    requires_web_search=requires_web_search,
+                    requires_web_search=effective_web_search,
+                    requires_web_images=requires_web_images,
                     attachments=attachments,
                     active_container_id=active_container_id,
                     conversation_id=actual_conversation_id,
@@ -272,7 +301,7 @@ class ChatService:
                 )
 
                 final_reply_text = response_tuple[0]
-                generated_assets = response_tuple[1]
+                generated_assets = response_tuple[1] or []
                 sources_data = response_tuple[2] if len(response_tuple) > 2 else []
                 usage_data = response_tuple[3] if len(response_tuple) > 3 else {}
                 container_id = response_tuple[4] if len(response_tuple) > 4 else None
@@ -285,18 +314,12 @@ class ChatService:
             raise RuntimeError(f"OpenAI Chat API failed: {e}")
 
         # 5. Format Metadata Payload
-        meta_payload = {}
-        if generated_assets and requires_visuals:
-            meta_payload["type"] = "rich_chat"
-            meta_payload["assets"] = [
-                {
-                    "type": "image",
-                    "url": url,
-                    "alt": "Generated Visualization",
-                    "description": plot_description
-                }
-                for url in generated_assets
-            ]
+        meta_payload: Dict[str, Any] = {}
+        if generated_assets and (requires_visuals or requires_web_images):
+            formatted_assets = cls._format_image_assets(generated_assets, plot_description)
+            if formatted_assets:
+                meta_payload["type"] = "rich_chat"
+                meta_payload["assets"] = formatted_assets
 
         if sources_data:
             meta_payload["sources"] = sources_data
