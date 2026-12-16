@@ -63,8 +63,7 @@ CRITICAL CATEGORY RULES (CONTEXT INHERITANCE):
 - Markdown tables are rendered natively in text, and real-world subjects belong to requires_web_images.
 
 6. WEB SEARCH FLAG (requires_web_search):
-- Evaluate this strictly for whether the text answer itself demands live internet lookup that extends past static foundational training (calendars, dynamic dates, registration schedules, deadlines, application costs, fees, pricing, university cutoff scores, or active current events).
-- Evaluate this independently of requires_web_images; the backend activates web search automatically whenever requires_web_images is true.
+- Set to true if requires_web_images is true, OR if the text answer itself demands live internet lookup that extends past static foundational training (calendars, dynamic dates, registration schedules, deadlines, application costs, fees, pricing, university cutoff scores, or active current events).
 
 7. QUANTITY EXTRACTION (num_questions):
 - If intent is "quiz" or "flashcards", extract the explicitly requested raw integer QUANTITY that the user wants to generate. If the user does not explicitly state a number, output 0.

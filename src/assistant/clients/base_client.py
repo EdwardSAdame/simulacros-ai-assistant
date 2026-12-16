@@ -304,5 +304,6 @@ class BaseAssistantClient:
 
         if has_web_image_search:
             req["include"] = ["web_search_call.results"]
+            req["tool_choice"] = {"type": "web_search"}
 
         return {k: v for k, v in req.items() if v is not None}
