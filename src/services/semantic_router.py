@@ -27,15 +27,15 @@ class RouterResponse(BaseModel):
         default="unknown",
         description="The target examination framework. Select 'unal' if the user explicitly mentions UNAL, Universidad Nacional, Nacho, or UN. Select 'icfes' if the user explicitly mentions ICFES, Saber 11, or Saber. Select 'unknown' if no specific examination framework is explicitly mentioned in the current user message."
     )
-    requires_visuals: bool = Field(
-        description="True if the user is asking for graphs, charts, or visual analysis."
-    )
-    requires_web_search: bool = Field(
-        description="True if the query requires up-to-date real-time data, fact-verification, dates, schedules, costs, or historical university stats/cutoffs not present in core training."
-    )
     requires_web_images: bool = Field(
         default=False,
-        description="True for 'chat' queries whose central subject is a visually identifiable real-world entity (a person, place, organism, artwork, structure, artifact, or event) that benefits from an authentic textbook-style photograph or portrait, even when the user does not explicitly ask for an image."
+        description="True for 'chat' queries whose central subject is a visually identifiable real-world entity (a person, place, organism, artwork, structure, artifact, or event) that benefits from an authentic photograph, portrait, or archival image, even when the user does not ask for an image and even when the topic is historical."
+    )
+    requires_visuals: bool = Field(
+        description="True ONLY for programmatic quantitative plots, mathematical function graphs, geometric constructions, physics vector diagrams, or statistical charts that require Python plotting."
+    )
+    requires_web_search: bool = Field(
+        description="True if the text answer itself requires up-to-date real-time data, fact-verification, dates, schedules, costs, or historical university stats/cutoffs."
     )
     num_questions: int = Field(
         description="The number of questions requested if the intent is 'quiz', or the number of cards if the intent is 'flashcards'. Return 0 if the user does not specify a number."

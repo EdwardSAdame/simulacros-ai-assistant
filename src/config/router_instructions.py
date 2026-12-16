@@ -54,21 +54,17 @@ CRITICAL CATEGORY RULES (CONTEXT INHERITANCE):
 - "icfes": Output this ONLY if the user explicitly mentions ICFES, Saber 11, or Saber in the CURRENT message.
 - "unknown": Output this if NO specific institution or exam is explicitly mentioned in the CURRENT message. Do not guess based on previous turns; output "unknown" to allow the system to inherit context automatically.
 
-4. VISUALS FLAG (requires_visuals):
-- ROLEPLAY AS AN EXPERT TUTOR: Ask yourself, "If I were explaining this concept to a student in a physical classroom, would I instinctively walk over to the whiteboard and draw an analytical graphic, plot, or spatial diagram to make it click?"
-- Set to true ONLY when a plotted visual would meaningfully clarify quantitative relationships, mathematical behavior, spatial/physical phenomena, or data patterns that text alone cannot convey as effectively.
-- STRICT EXCLUSION (TABLES): NEVER set to true for tables, comparison matrices, or structured text summaries. The chat assistant renders tables natively in Markdown without needing visual generation.
-
-5. WEB SEARCH FLAG (requires_web_search):
-- Set to true if the user's prompt demands highly specific real-time or exact lookup data that extends past static foundational training.
-- MANDATORY TRIGGERS: Always set to true if the text requests calendars, specific dynamic dates, registration schedules, processing deadlines, application costs, fee structures, pricing, real-time current events, or active news.
-- ACADEMIC LOOKUPS: Set to true if looking up specific university cutoff points, program scores, or localized facts where verifying the live internet provides an authoritative, fact-grounded answer.
-- IMAGE DEPENDENCY: Whenever requires_web_images is true, requires_web_search MUST also be true.
-
-6. WEB IMAGE SEARCH FLAG (requires_web_images):
-- PROACTIVE VISUAL ENRICHMENT (TEXTBOOK TEST): Evaluate this for every "chat" query, regardless of whether the user explicitly requests a picture. Ask yourself: "If this answer appeared in an illustrated encyclopedia or textbook, would an authentic photograph, portrait, or archival image sit beside the text so the student immediately recognizes the subject?"
+4. WEB IMAGE SEARCH FLAG (requires_web_images):
+- PROACTIVE VISUAL ENRICHMENT (TEXTBOOK TEST): Evaluate this independently for every "chat" query, regardless of whether the user explicitly asks for a picture or whether live web facts are needed. Ask yourself: "If this answer appeared in an illustrated encyclopedia or textbook, would an authentic photograph, portrait, or archival image sit beside the text so the student immediately recognizes the subject?"
 - Set to true whenever intent is "chat" AND the central subject is a concrete, visually identifiable real-world entity—such as a specific person, place, organism, artwork, architectural structure, physical artifact, or documented historical/current event—or whenever the user directly asks for a real-world visual reference.
-- Keep false when the query is purely abstract, conceptual, procedural, numerical, or administrative (definitions, grammar, dates, fees, equations, or abstract theories), or when another visual channel applies (plotted math/data via requires_visuals, or original art via intent "creative_image").
+
+5. VISUALS FLAG (requires_visuals):
+- Set to true ONLY when the explanation requires a programmatic, quantitative graphic—such as a mathematical function plot, coordinate geometry figure, physics force/vector diagram, or statistical chart—that must be computed and plotted rather than photographed.
+- Markdown tables are rendered natively in text, and real-world subjects belong to requires_web_images.
+
+6. WEB SEARCH FLAG (requires_web_search):
+- Evaluate this strictly for whether the text answer itself demands live internet lookup that extends past static foundational training (calendars, dynamic dates, registration schedules, deadlines, application costs, fees, pricing, university cutoff scores, or active current events).
+- Evaluate this independently of requires_web_images; the backend activates web search automatically whenever requires_web_images is true.
 
 7. QUANTITY EXTRACTION (num_questions):
 - If intent is "quiz" or "flashcards", extract the explicitly requested raw integer QUANTITY that the user wants to generate. If the user does not explicitly state a number, output 0.
