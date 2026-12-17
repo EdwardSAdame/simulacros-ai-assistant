@@ -50,6 +50,7 @@ def lambda_handler(event, context):
     for record in records:
         user_id = None
         connection_ids = []
+        user_location = None
         conv_id_in = None
         client_row_id = None
         quota_result = None
@@ -131,7 +132,7 @@ def lambda_handler(event, context):
             page = payload.get("page")
             client_row_id = payload.get("client_row_id")
 
-            connection_ids = ws_connections_table.get_connection_ids(user_id)
+            connection_ids, user_location = ws_connections_table.get_connections_and_location(user_id)
 
             stream_manager = None
             if connection_ids:
@@ -275,7 +276,8 @@ def lambda_handler(event, context):
                         "mode": ai_mode,
                         "arena_id": arena_id,
                         "exam_id": exam_id,
-                        "exam_context": current_exam_context
+                        "exam_context": current_exam_context,
+                        "user_location": user_location
                     })
 
                 except Exception as e:
@@ -299,6 +301,7 @@ def lambda_handler(event, context):
                 requires_web_search=requires_web_search,
                 requires_web_images=requires_web_images,
                 image_query=image_query,
+                user_location=user_location,
                 stream_manager=stream_manager,
                 arena_id=arena_id,
                 exam_id=exam_id,

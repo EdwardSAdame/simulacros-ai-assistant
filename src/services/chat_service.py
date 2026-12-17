@@ -9,6 +9,7 @@ from src.config.settings import get_vector_search_max_results, get_code_interpre
 from src.config.page_vectorstores import get_stores_for_page
 from src.config.model_config import get_model_config
 from src.utils.logging_utils import log_event
+from src.utils.location_utils import normalize_user_location
 
 # SERVICES
 from src.services.context_builder import build_runtime_context
@@ -117,16 +118,18 @@ class ChatService:
         attachments: List[Dict[str, str]],
         actual_conversation_id: str,
         requires_web_images: bool = False,
-        image_query: str = ""
+        image_query: str = "",
+        user_location: Dict[str, str] | None = None
     ) -> Tuple[str, Dict | None]:
 
         clean_image_query = (image_query or "").strip()
         should_fetch_web_images = bool(requires_web_images and clean_image_query)
+        normalized_location = normalize_user_location(user_location)
 
         logger.info(
             f"ChatService Debug -> ExamID: {exam_id}, Page: {page}, "
             f"WebSearch: {requires_web_search}, WebImages: {should_fetch_web_images}, "
-            f"ImageQuery: '{clean_image_query}'"
+            f"ImageQuery: '{clean_image_query}', UserLocation: {normalized_location}"
         )
 
         # 1. Setup Resources
@@ -143,7 +146,8 @@ class ChatService:
             name=name,
             email=email,
             requires_visuals=requires_visuals,
-            attached_documents=attachments
+            attached_documents=attachments,
+            user_location=normalized_location
         )
 
         system_prompt = ""
@@ -254,7 +258,7 @@ class ChatService:
                         requires_visuals=False,
                         requires_web_search=requires_web_search,
                         requires_web_images=False,
-                        user_location=None,
+                        user_location=normalized_location,
                         attachments=attachments,
                         active_container_id=active_container_id,
                         conversation_id=actual_conversation_id,
@@ -327,6 +331,7 @@ class ChatService:
                         requires_visuals=False,
                         requires_web_search=requires_web_search,
                         requires_web_images=False,
+                        user_location=normalized_location,
                         attachments=attachments,
                         active_container_id=active_container_id,
                         conversation_id=actual_conversation_id,
@@ -369,6 +374,7 @@ class ChatService:
                     requires_visuals=False,
                     requires_web_search=requires_web_search,
                     requires_web_images=False,
+                    user_location=normalized_location,
                     attachments=attachments,
                     active_container_id=active_container_id,
                     conversation_id=actual_conversation_id,
